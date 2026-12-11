@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gimnasio mental</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;500;700&family=Special+Elite&family=Noto+Sans+Symbols+2&display=swap">
+<style>
+/* VOICE "El club y el cuaderno" (guía de estilo v1.1): club de ajedrez y póker de los años 30
+   IDEA la sala del club: cada juego es una tarjeta de marfil sobre el paño verde
+   PICTURE portada de cada juego con su acento: 15 en latón, fichas de color, caballo en marfil, cuadrícula en tinta azul, circuito en latón
+   COLOUR verde paño de fondo, marfil en tarjetas, un solo botón de latón por pantalla
+   TYPE DM Serif Display para títulos + DM Sans para el texto
+   LAYOUT título, entrenamiento de hoy, tarjetas (1 columna en celular, 2 en computador), semana y próximos juegos */
+:root{
+  color-scheme: dark;
+  /* club */
+  --pano:#0f3b2e; --pano-hondo:#0a2a20; --marfil:#f3ead8; --laton:#c9a24a;
+  --tinta:#1b1407; --burdeos:#7a1f2b; --error-texto:#e7b9a0;
+  --etiqueta:#e4d6b8; --etiqueta-texto:#5a3d12;
+  /* cuaderno */
+  --papel:#f4efe6; --renglon:#dfe6ee; --margen:#e8a0a0; --tinta-azul:#1d3557;
+  --lapiz-rojo:#b3261e; --resaltador:#ffd166; --resaltador-texto:#5c4100; --grafito:#2b2b2b;
+  /* letras */
+  --f-titulo:'DM Serif Display',Georgia,serif;
+  --f-texto:'DM Sans',system-ui,sans-serif;
+  --f-cuaderno:'Special Elite','Courier New',monospace;
+  /* formas */
+  --r-tarjeta:14px; --r-boton:12px; --r-casilla:10px;
+}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pano);color:var(--marfil);font:16px/1.5 var(--f-texto);overflow-x:clip}
+.wrap{max-width:960px;margin:0 auto;padding:22px max(16px,env(safe-area-inset-left,0px)) 40px}
+.eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--laton);font-weight:700;margin:0 0 6px}
+h1{font:400 clamp(32px,6vw,44px)/1.05 var(--f-titulo);margin:0;text-wrap:balance}
+.sub{margin:8px 0 20px;font-size:16px;max-width:60ch}
+.today{display:flex;gap:14px;align-items:center;background:var(--pano-hondo);border:1.5px solid var(--laton);border-radius:var(--r-tarjeta);padding:14px 16px;margin-bottom:22px;flex-wrap:wrap}
+.today div{flex:1 1 240px}
+.today b{display:block;font:400 19px/1.2 var(--f-titulo)}
+.today p{margin:4px 0 0;font-size:15px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.card{background:var(--marfil);color:var(--tinta);border-radius:var(--r-tarjeta);overflow:hidden;display:flex;flex-direction:row}
+.art{flex:none;width:108px;display:flex;align-items:center;justify-content:center}
+.art svg{width:100%;height:100%;max-height:150px;display:block}
+.body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:7px;flex:1}
+.body h2{margin:0;font:400 19px/1.15 var(--f-titulo)}
+.body p{margin:0;font-size:15px}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tags span{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;border-radius:999px;padding:3px 9px;background:var(--etiqueta);color:var(--etiqueta-texto)}
+.feat{font-size:14px;color:var(--etiqueta-texto)}
+a.go{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:var(--r-boton);padding:0 18px;font:700 15px var(--f-texto);text-decoration:none;background:var(--pano);color:var(--marfil);margin-top:auto;align-self:flex-start}
+.today a.go{background:var(--laton);color:var(--tinta);margin:0}
+a.go:focus-visible,button:focus-visible{outline:3px solid var(--laton);outline-offset:2px}
+.card a.go:focus-visible{outline-color:var(--tinta)}
+h3{font:400 24px/1.1 var(--f-titulo);margin:32px 0 10px}
+.road{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.road div{background:var(--pano-hondo);border-radius:var(--r-tarjeta);padding:12px 14px}
+.road b{display:block;font-weight:700}
+.road span{font-size:14px;opacity:.85}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:10px}
+.week button{min-height:56px;border-radius:var(--r-boton);border:1px solid rgba(243,234,216,.22);background:transparent;color:var(--marfil);font:500 14px var(--f-texto);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0}
+.week button small{font-size:12px;opacity:.85}
+.week button[aria-pressed=true]{background:var(--laton);color:var(--tinta);border-color:var(--laton);font-weight:700}
+.week button[aria-pressed=true] small::after{content:' ✓'}
+.week button.now{border:2px solid var(--marfil)}
+.note{font-size:14px;opacity:.85;margin-top:8px}
+@media(min-width:760px){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .card{flex-direction:column}
+  .art{width:auto;height:140px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">Colección de juegos</p>
+  <h1>Gimnasio mental</h1>
+  <p class="sub">Juegos para entrenar lógica, deducción y anticipación desde el celular. Versión de prueba: juega, y cuéntale a Daniel qué te gustó y qué mejorarías.</p>
+
+  <div class="today" id="today"></div>
+
+  <div class="grid" id="grid"></div>
+
+  <h3>Tu semana de entrenamiento</h3>
+  <p class="note" style="margin-top:0">Toca el día cuando entrenes. Se guarda solo en este teléfono.</p>
+  <div class="week" id="week"></div>
+
+  <h3>Próximos juegos</h3>
+  <div class="road">
+    <div><b>Kakuro</b><span>Lógica · sumas cruzadas</span></div>
+    <div><b>Misterio al estilo Christie</b><span>Deducción · cruzar testimonios</span></div>
+    <div><b>Lee mi patrón</b><span>Predecir al rival · la máquina aprende de ti</span></div>
+    <div><b>Juegos de alianzas</b><span>Estrategia social · negociar y anticipar</span></div>
+  </div>
+</div>
+<script>
+{
+const G=[
+ {id:'cm',name:'Cuadrado mágico',url:'cuadrado-magico.html',bg:'#7a1f2b',
+  desc:'Ubica los números para que todas las filas, columnas y diagonales sumen lo mismo.',
+  tags:['Lógica','Cálculo mental','Memoria de trabajo'],feat:'5 niveles, de 3×3 a 4×4, con cronómetro y pistas.',
+  art:()=>`<text x="60" y="78" text-anchor="middle" font-size="60" fill="#c9a24a" font-family="'DM Serif Display', Georgia, serif">15</text><line x1="36" y1="90" x2="84" y2="90" stroke="#c9a24a" stroke-width="2"/>`},
+ {id:'sd',name:'Sudoku',url:'sudoku.html',bg:'#1d3557',
+  desc:'Completa el tablero de 9×9 sin repetir números en ninguna fila, columna ni caja.',
+  tags:['Lógica','Descarte','Concentración'],feat:'3 niveles creados al azar, modo notas y pistas que explican el porqué.',
+  art:()=>{let s='<rect x="24" y="24" width="72" height="72" rx="6" fill="none" stroke="#f3ead8" stroke-width="2.5"/>';
+    [48,72].forEach(p=>s+=`<line x1="${p}" y1="24" x2="${p}" y2="96" stroke="#f3ead8" stroke-width="1.2"/><line x1="24" y1="${p}" x2="96" y2="${p}" stroke="#f3ead8" stroke-width="1.2"/>`);
+    [['5',36,44],['3',84,68],['9',60,92]].forEach(([t,x,y])=>s+=`<text x="${x}" y="${y}" text-anchor="middle" font-size="19" font-weight="700" fill="#f3ead8" font-family="'DM Sans',sans-serif">${t}</text>`);
+    [['1',53,34],['4',67,34],['7',53,45]].forEach(([t,x,y])=>s+=`<text x="${x}" y="${y}" text-anchor="middle" font-size="9" fill="#c9a24a" font-family="'DM Sans',sans-serif">${t}</text>`);
+    return s}},
+ {id:'ce',name:'Cerco',url:'cerco.html',bg:'#0a2a20',
+  desc:'Une los puntos en una sola línea cerrada: cada número dice cuántos lados de su cuadrito toca la línea.',
+  tags:['Lógica','Visión de conjunto','Descarte'],feat:'3 niveles creados al azar, vista previa de cada línea y pistas que explican el porqué.',
+  art:()=>{let s='<path d="M24 24H60V42H96V96H42V60H24Z" fill="none" stroke="#c9a24a" stroke-width="4" stroke-linejoin="round"/>';
+    for(let y=24;y<=96;y+=18)for(let x=24;x<=96;x+=18)s+=`<circle cx="${x}" cy="${y}" r="2.6" fill="#f3ead8"/>`;
+    s+=`<text x="51" y="38" text-anchor="middle" font-size="14" font-weight="700" fill="#f3ead8" font-family="'DM Sans',sans-serif">2</text>`;
+    return s}},
+ {id:'aj',name:'Ajedrez entrenador',url:'ajedrez.html',bg:'#33695a',
+  desc:'Juega contra la máquina en 3 niveles, resuelve problemas de mate y revisa cada jugada.',
+  tags:['Anticipación','Estrategia','Cálculo'],feat:'Revisión de jugadas, problemas de mate y modo predicción.',
+  art:()=>`<text x="60" y="88" text-anchor="middle" font-size="76" font-family="'Noto Sans Symbols 2'" fill="#f3ead8" stroke="#1b1407" stroke-width="2" paint-order="stroke">♞︎</text>`},];
+const PLAN=[['aj','Ajedrez: resuelve 3 problemas de mate'],['ce','Cerco: resuelve uno Fácil sin pistas'],['cm','Cuadrado mágico: resuelve uno Difícil sin pistas'],['sd','Sudoku: resuelve uno Medio sin pistas'],['aj','Ajedrez: una partida con el modo predicción'],['ce','Cerco: resuelve uno Medio sin pistas'],['sd','Sudoku: uno Difícil usando el modo notas']];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+$('grid').innerHTML=G.map(g=>`<article class="card"><div class="art" style="background:${g.bg}"><svg viewBox="0 0 120 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${g.art()}</svg></div>
+  <div class="body"><h2>${esc(g.name)}</h2><div class="tags">${g.tags.map(t=>`<span>${esc(t)}</span>`).join('')}</div><p>${esc(g.desc)}</p><p class="feat">${esc(g.feat)}</p><a class="go" href="${g.url}">Jugar</a></div></article>`).join('');
+const now=new Date(),dow=(now.getDay()+6)%7,pl=PLAN[dow],pg=G.find(g=>g.id===pl[0]);
+$('today').innerHTML=`<div><b>Entrenamiento de hoy</b><p>${esc(pl[1])}.</p></div><a class="go" href="${pg.url}">Ir a ${esc(pg.name)}</a>`;
+const monday=new Date(now);monday.setDate(now.getDate()-dow);
+const key=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+let done={};try{done=JSON.parse(localStorage.getItem('gm-dias')||'{}')}catch(e){}
+const DN=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+function week(){
+  $('week').innerHTML=DN.map((n,i)=>{const d=new Date(monday);d.setDate(monday.getDate()+i);const k=key(d);return `<button data-k="${k}" aria-pressed="${!!done[k]}" class="${i===dow?'now':''}">${n}<small>${d.getDate()}</small></button>`}).join('');
+}
+$('week').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;if(done[k])delete done[k];else done[k]=1;try{localStorage.setItem('gm-dias',JSON.stringify(done))}catch(x){}week()});
+week();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajedrez entrenador</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;500;700&family=Special+Elite&family=Noto+Sans+Symbols+2&display=swap">
+<style>
+/* VOICE "El club y el cuaderno" (guía de estilo v1.1): herramienta de entrenamiento del club
+   IDEA la mesa de ajedrez del club: tablero de siempre sobre paño verde, con la tarjeta del entrenador al lado
+   PICTURE el tablero grande, con última jugada, jugadas posibles, pistas y jaque dibujados encima (conserva sus colores)
+   COLOUR marco en verde paño y verde hondo, tarjeta del entrenador en marfil, botones con borde de latón, acento verde claro
+   TYPE DM Serif Display para el título + DM Sans, Noto Sans Symbols 2 para las piezas
+   LAYOUT 1.4 "pantalla ordenada": en el celular, tablero + entrenador + botones caben sin bajar;
+          ajustes y ayuda van en ventanas. En el computador, tablero a la izquierda y entrenador a la derecha. */
+:root{
+  color-scheme: dark;
+  /* club */
+  --pano:#0f3b2e; --pano-hondo:#0a2a20; --marfil:#f3ead8; --laton:#c9a24a;
+  --tinta:#1b1407; --burdeos:#7a1f2b; --error-texto:#e7b9a0;
+  --etiqueta:#e4d6b8; --etiqueta-texto:#5a3d12;
+  /* cuaderno */
+  --papel:#f4efe6; --renglon:#dfe6ee; --margen:#e8a0a0; --tinta-azul:#1d3557;
+  --lapiz-rojo:#b3261e; --resaltador:#ffd166; --resaltador-texto:#5c4100; --grafito:#2b2b2b;
+  /* letras */
+  --f-titulo:'DM Serif Display',Georgia,serif;
+  --f-texto:'DM Sans',system-ui,sans-serif;
+  --f-cuaderno:'Special Elite','Courier New',monospace;
+  /* formas */
+  --r-tarjeta:14px; --r-boton:12px; --r-casilla:10px;
+  --linea:rgba(243,234,216,.22); --acento:#33695a;
+  /* tablero: conserva sus colores de siempre */
+  --lt:#f1dfbd; --dk:#b5583c;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--pano);color:var(--marfil);font:16px/1.5 var(--f-texto);overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:520px;margin:0 auto;padding:4px max(16px,env(safe-area-inset-left,0px)) 32px}
+button{font:500 15px var(--f-texto);min-height:44px;padding:0 14px;border-radius:var(--r-boton);border:1px solid var(--linea);background:transparent;color:var(--marfil);cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--laton);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+[hidden]{display:none!important}
+
+/* Encabezado: una fila con volver, ayuda y ajustes; otra con título y pestañas */
+.bar{display:flex;align-items:center;gap:6px}
+.back{display:inline-flex;align-items:center;min-height:44px;color:var(--laton);font:700 15px var(--f-texto);text-decoration:none;margin-right:auto}
+.back:focus-visible{outline:3px solid var(--laton);outline-offset:2px;border-radius:6px}
+.bar button{border:1.5px solid var(--laton);color:var(--laton);font-weight:700;font-size:14px;padding:0 12px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 6px}
+.skill{display:inline-block;white-space:nowrap;margin:0 0 4px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;background:var(--acento);color:var(--marfil);border-radius:999px;padding:2px 9px}
+h1{font:400 30px/1.05 var(--f-titulo);margin:0}
+.tabs{display:flex;background:var(--pano-hondo);border-radius:var(--r-boton);padding:3px;flex:none}
+.tabs button{border:0;min-height:40px;padding:0 12px}
+.tabs button[aria-pressed=true]{background:var(--marfil);color:var(--tinta);font-weight:700}
+
+/* Jugadores y turno */
+.who{display:flex;justify-content:space-between;align-items:center;gap:8px;height:32px;font-size:15px;white-space:nowrap}
+.who b{font-weight:700}
+.turn{display:inline-block;margin-left:6px;font:700 11px/1.6 var(--f-texto);letter-spacing:.08em;text-transform:uppercase;background:var(--marfil);color:var(--tinta);border-radius:999px;padding:1px 8px;vertical-align:1px}
+.turn.wait{background:transparent;color:var(--laton);border:1px solid var(--laton);padding:0 7px}
+.who>span:first-child{flex:none}
+.cap{display:flex;align-items:baseline;justify-content:flex-end;gap:5px;font:17px 'Noto Sans Symbols 2',sans-serif;opacity:.85;overflow:hidden}
+.cap small{font:700 12px var(--f-texto);margin-left:1px}
+.cap>small{margin-left:3px}
+
+/* Tablero (colores de siempre) */
+.boardbox{background:var(--pano-hondo);border-radius:var(--r-tarjeta);padding:6px;position:relative}
+.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));border-radius:8px;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.sq{aspect-ratio:1;border:0;border-radius:0;padding:0;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;font:clamp(30px,10.4vw,52px)/1 'Noto Sans Symbols 2','Segoe UI Symbol','DejaVu Sans',sans-serif}
+.sq:focus-visible{outline:3px solid var(--tinta-azul);outline-offset:-3px;z-index:4}
+.sq.l{background:var(--lt)}.sq.d{background:var(--dk)}
+.sq.lastf::after{content:'';position:absolute;inset:0;background:rgba(242,177,52,.32)}
+.sq.lastt::after{content:'';position:absolute;inset:0;background:rgba(242,177,52,.55);box-shadow:inset 0 0 0 3px rgba(190,120,10,.85)}
+.sq .ghost{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:2;pointer-events:none}
+.boom{position:absolute;inset:6%;border-radius:50%;border:4px solid #ff5a3c;box-shadow:0 0 12px #ff5a3c;z-index:3;pointer-events:none;opacity:0}
+.sq.sel::after{content:'';position:absolute;inset:0;background:rgba(242,177,52,.7)}
+.sq.hint::after{content:'';position:absolute;inset:0;background:rgba(58,134,255,.45)}
+.sq.chk{background:radial-gradient(circle,#ff4d4d 0,#d92b2b 45%,transparent 75%),var(--dk)}
+.sq.l.chk{background:radial-gradient(circle,#ff4d4d 0,#d92b2b 45%,transparent 75%),var(--lt)}
+.sq .pc{position:relative;z-index:1;transform:translateY(-1px)}
+.pw{color:#fffaf0;-webkit-text-stroke:1.4px #2a1410;paint-order:stroke fill;text-shadow:0 2px 0 rgba(42,20,16,.35)}
+.pb{color:#24110d;text-shadow:0 2px 0 rgba(0,0,0,.25)}
+.dot{position:absolute;z-index:2;width:30%;height:30%;border-radius:50%;background:rgba(42,20,16,.32)}
+.ring{position:absolute;z-index:2;inset:6%;border-radius:50%;box-shadow:inset 0 0 0 5px rgba(42,20,16,.32)}
+.co{position:absolute;z-index:1;font:700 11px var(--f-texto);opacity:.75}
+.co.f{right:3px;bottom:1px}.co.r{left:3px;top:2px}
+.sq.l .co{color:var(--dk)}.sq.d .co{color:var(--lt)}
+
+/* Elegir pieza al coronar (sobre el tablero) */
+.promo{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(10,42,32,.6);border-radius:var(--r-tarjeta)}
+.promo .pp{background:var(--marfil);color:var(--tinta);border-radius:var(--r-tarjeta);padding:12px 14px;text-align:center;max-width:92%}
+.promo .pp b{display:block;font-size:15px;margin-bottom:8px}
+.promo .opts{display:flex;gap:8px;justify-content:center}
+.promo .opts button{width:58px;height:64px;padding:0;border:1.5px solid var(--tinta);background:var(--lt);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+.promo .opts button span{font:34px/1 'Noto Sans Symbols 2','Segoe UI Symbol','DejaVu Sans',sans-serif}
+.promo .opts button small{font:700 11px var(--f-texto);color:var(--tinta)}
+.promo .opts button:focus-visible{outline-color:var(--tinta)}
+.promo .no{margin-top:8px;border:0;color:var(--tinta);text-decoration:underline;font-size:14px}
+.promo .no:focus-visible{outline-color:var(--tinta)}
+
+/* Tarjeta del entrenador: alto reservado para que los botones no salten */
+.coach{background:var(--marfil);color:var(--tinta);border-radius:var(--r-tarjeta);padding:9px 13px;margin-top:8px;min-height:112px;display:flex;flex-direction:column;gap:3px;font-size:15px;line-height:1.35}
+.coach p{margin:0}
+.coach .cy,.coach .ct{min-height:21px}
+.coach .tag{display:inline-block;font-weight:700;border-radius:8px;padding:1px 8px;margin-right:6px;color:#fff;font-size:13px;line-height:1.5}
+.coach .muted{opacity:.7}
+.t-best,.t-exc{background:#2e9e5b}.t-good{background:#5a8f3a}.t-inac{background:#d89a12}.t-mist{background:#e0661b}.t-blun{background:#c4221f}.t-book{background:#8a6a4a}
+.stats{display:flex;gap:4px 14px;flex-wrap:wrap;margin-top:auto;font-size:13px;color:var(--etiqueta-texto)}
+.stats b{font-variant-numeric:tabular-nums}
+
+.acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.acts button{border:1.5px solid var(--laton);color:var(--laton);font-weight:700;padding:0 6px;font-size:14px;line-height:1.15}
+#playUI .acts{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#playUI .acts button{padding:0 3px;font-size:13.5px}
+.card .sec{margin-top:8px;width:100%;background:transparent;border:1.5px solid var(--tinta);font-weight:700}
+.moves{margin-top:14px;background:var(--pano-hondo);border-radius:var(--r-tarjeta);padding:10px 12px;font-size:15px;display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,1fr);gap:2px 8px;max-height:220px;overflow-y:auto}
+.moves .n{opacity:.6;font-variant-numeric:tabular-nums}
+.moves i{font-style:normal;display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:6px;vertical-align:middle}
+.moves .empty{grid-column:1/-1;opacity:.7}
+.pz{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.pz button{min-width:44px;padding:0;font-size:14px}
+.pz button.ok{background:var(--laton);color:var(--tinta);border-color:var(--laton);font-weight:700;min-width:52px}
+.pz button.ok::after{content:'✓';margin-left:2px}
+.pz button[aria-current=true]{outline:3px solid var(--marfil);outline-offset:1px}
+
+/* Entrenador IA (solo dentro de Claude) */
+.ai{margin-top:14px;background:var(--pano-hondo);border-radius:var(--r-tarjeta);padding:12px}
+.aihead b{font:400 19px var(--f-titulo)}
+.aihead small{display:block;font-size:13px;opacity:.8;line-height:1.35}
+.chat{display:grid;gap:8px;margin:10px 0;max-height:320px;overflow-y:auto}
+.chat:empty{display:none}
+.msg{padding:8px 12px;border-radius:var(--r-tarjeta);font-size:15px;white-space:pre-wrap;max-width:92%}
+.msg.u{justify-self:end;background:var(--laton);color:var(--tinta)}
+.msg.a{justify-self:start;background:var(--marfil);color:var(--tinta)}
+.msg.err{background:transparent;color:var(--error-texto);border:1px solid var(--error-texto)}
+.qs{display:flex;flex-wrap:wrap;gap:6px}
+.qs button{min-height:44px;font-size:13px;padding:0 10px;text-align:left}
+.qs button.hot{border:1.5px solid var(--laton);color:var(--laton);font-weight:700}
+.aif{display:flex;gap:6px;margin-top:8px}
+.aif input{flex:1;font:16px var(--f-texto);min-height:44px;border-radius:var(--r-boton);border:1px solid var(--linea);background:var(--pano);color:var(--marfil);padding:0 12px}
+.aif input:focus-visible{outline:3px solid var(--laton)}
+.aif button{border:1.5px solid var(--laton);color:var(--laton);font-weight:700}
+
+/* Ventanas: Ayuda y Ajustes (tarjeta marfil, como las del Sudoku) */
+.modal{position:fixed;inset:0;background:rgba(10,42,32,.82);display:flex;align-items:center;justify-content:center;padding:16px;z-index:30}
+.card{background:var(--marfil);color:var(--tinta);border-radius:var(--r-tarjeta);padding:20px 18px;max-width:420px;width:100%;max-height:calc(100dvh - 32px);overflow-y:auto}
+.card h2{font:400 26px/1.1 var(--f-titulo);margin:0 0 10px}
+.card p,.card li{font-size:15px;margin:0 0 6px;line-height:1.4}
+.card ul{padding-left:18px;margin:0 0 8px}
+.card h3{font-size:12px;letter-spacing:.12em;text-transform:uppercase;margin:12px 0 6px;color:var(--etiqueta-texto)}
+.card button{border-color:var(--tinta);color:var(--tinta)}
+.card button:focus-visible{outline-color:var(--tinta)}
+.card .main{margin-top:14px;width:100%;background:var(--laton);border:0;font-weight:700}
+.card .row{display:flex;flex-wrap:wrap;gap:6px}
+.card .row button{flex:1 1 auto;font-size:14px}
+#lvRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.card button[aria-pressed=true]{background:var(--tinta);color:var(--marfil);font-weight:700}
+.card .tog{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(27,20,7,.15)}
+.card .tog span{font-size:15px;font-weight:700}
+.card .tog small{display:block;font-weight:400;font-size:13px;opacity:.8;line-height:1.3}
+.card .tog button{flex:none;min-width:96px}
+.card .note{font-size:13px;opacity:.85;margin-top:6px;min-height:18px}
+/* Ficha de habilidad al terminar: solo datos reales de la partida */
+.ficha{margin:14px 0 0;padding:12px 14px;border:1.5px solid var(--etiqueta);border-radius:var(--r-casilla);text-align:left}
+.ficha .skill{margin:0 0 8px}
+.ficha ul{margin:0;padding-left:18px;font-size:15px}
+.ficha li{margin:0 0 3px}
+.logro{font-weight:700;margin:0 0 6px;font-size:15px}
+.logro::before{content:'✓ '}
+.k{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px;border:1px solid rgba(27,20,7,.4)}
+
+/* Computador: tablero a la izquierda, entrenador y botones a la derecha */
+@media(min-width:900px){
+  .wrap{max-width:1060px;padding-top:12px}
+  .game{display:grid;grid-template-columns:min(600px,max(380px,calc(100vh - 170px))) minmax(320px,1fr);gap:28px;align-items:start}
+  .right{padding-top:32px}
+  .coach{margin-top:0;min-height:120px}
+  .moves{max-height:300px}
+}
+/* 1.3.8 (10-12-2026, pedido de Daniel): letra más grande para leer cómodo en el celular.
+   Solo textos: instrucciones, ayudas, mensajes y fichas. Tablero y botones sin cambios. */
+.skill{font-size:12px}
+.coach{font-size:16px;min-height:120px}
+.coach .tag{font-size:14px}
+.stats{font-size:14px}
+.card p,.card li{font-size:17px;line-height:1.5}
+.card h3{font-size:13px}
+.card .tog span{font-size:16px}
+.card .tog small{font-size:14.5px}
+.card .note{font-size:14.5px}
+.ficha ul{font-size:16.5px}
+.logro{font-size:16.5px}
+.promo .pp b{font-size:16px}
+.aihead small{font-size:14.5px}
+.msg{font-size:16px}
+.qs button{font-size:14px}
+@media(min-width:900px){.coach{min-height:128px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <a href="index.html" class="back">‹ Inicio</a>
+    <button id="helpB" aria-haspopup="dialog">? Ayuda</button>
+    <button id="setB" aria-haspopup="dialog">⚙ Ajustes</button>
+  </div>
+  <span class="skill">Anticipación · Estrategia</span>
+  <div class="top">
+    <h1>Ajedrez</h1>
+    <div class="tabs"><button id="tPlay" aria-pressed="true">Jugar</button><button id="tPuz" aria-pressed="false">Problemas</button></div>
+  </div>
+
+  <div class="game">
+    <div class="left">
+      <div class="who"><span id="oppName"></span><span class="cap" id="capTop"></span></div>
+      <div class="boardbox">
+        <div class="board" id="board"></div>
+        <div class="promo" id="promo" hidden role="dialog" aria-label="Elige la pieza para coronar">
+          <div class="pp"><b>¿En qué pieza se convierte el peón?</b><div class="opts" id="promoOpts"></div><button class="no" id="promoNo">Cancelar</button></div>
+        </div>
+      </div>
+      <div class="who"><span id="meName"></span><span class="cap" id="capBot"></span></div>
+    </div>
+
+    <div class="right">
+      <div class="coach" id="coach" role="status" aria-live="polite"></div>
+
+      <section id="playUI">
+        <div class="acts">
+          <button id="hintB">Pista</button>
+          <button id="undoB">Deshacer</button>
+          <button id="newB">Nueva partida</button>
+          <button id="resB">Rendirse</button>
+        </div>
+        <div class="moves" id="moves" aria-label="Jugadas de la partida"></div>
+      </section>
+
+      <section id="puzUI" hidden>
+        <div class="acts">
+          <button id="pPrev">Anterior</button>
+          <button id="pSol">Ver solución</button>
+          <button id="pNext">Siguiente</button>
+        </div>
+        <div class="pz" id="pzList"></div>
+      </section>
+
+      <section class="ai" id="ai" hidden>
+        <div class="aihead"><b>Entrenador IA</b><small>Pregúntale por tus jugadas, el plan o la apertura. Usa el análisis del motor para no inventar.</small></div>
+        <div class="chat" id="chat"></div>
+        <div class="qs" id="qs"></div>
+        <form id="aiF" class="aif"><input id="aiI" autocomplete="off" placeholder="Pregunta algo sobre la partida…" aria-label="Pregunta al entrenador"><button id="aiSend">Enviar</button></form>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="mHelp" hidden role="dialog" aria-modal="true" aria-labelledby="hT">
+  <div class="card">
+    <h2 id="hT">Cómo se juega</h2>
+    <p><b>Usas:</b> anticipación y estrategia. Ganas cuando ves antes que la máquina lo que puede pasar.</p>
+    <h3>Mover</h3>
+    <ul>
+      <li>Toca una pieza y luego la casilla adonde va.</li>
+      <li>Un <b>punto</b> marca dónde puede ir; un <b>anillo</b>, una pieza que puede capturar.</li>
+      <li>Si un peón llega al final, eliges en qué pieza se convierte.</li>
+    </ul>
+    <h3>Lo que ves en el tablero</h3>
+    <ul>
+      <li><span class="k" style="background:#f2b134"></span>Amarillo: la última jugada.</li>
+      <li><span class="k" style="background:#7aa6ff"></span>Azul: la jugada que sugiere la Pista.</li>
+      <li><span class="k" style="background:#e04040"></span>Rojo en el rey: está en jaque.</li>
+      <li>La etiqueta <b>Tu turno</b> junto a tu nombre dice cuándo te toca.</li>
+    </ul>
+    <h3>El entrenador</h3>
+    <ul>
+      <li>Califica tu jugada (de "Mejor jugada" a "Error grave") y te dice cuál era la mejor.</li>
+      <li><b>Ventaja</b>: + es a favor de blancas y − a favor de negras (1 = un peón).</li>
+      <li>Niveles, del más fácil al más difícil: <b>Aprendiz</b>, Principiante, Intermedio y Avanzado.</li>
+      <li>En <b>⚙ Ajustes</b> eliges nivel, color y el modo predicción: adivinas la jugada de la máquina antes de que la haga.</li>
+    </ul>
+    <h3>Problemas</h3>
+    <p>Da jaque mate en las jugadas indicadas. Si te equivocas, intenta otra vez.</p>
+    <p>Letras: R rey, D dama, T torre, A alfil, C caballo.</p>
+    <button class="main" id="helpOk">Entendido</button>
+  </div>
+</div>
+
+<div class="modal" id="mRes" hidden role="dialog" aria-modal="true" aria-labelledby="rT">
+  <div class="card">
+    <h2 id="rT">¿Seguro que te rindes?</h2>
+    <p>La partida termina y gana la máquina. Después puedes tocar <b>Deshacer</b> para volver atrás o <b>Nueva partida</b>.</p>
+    <button class="main" id="resYes">Sí, me rindo</button>
+    <button class="sec" id="resNo">Seguir jugando</button>
+  </div>
+</div>
+
+<div class="modal" id="mFin" hidden role="dialog" aria-modal="true" aria-labelledby="fT">
+  <div class="card">
+    <h2 id="fT"></h2>
+    <p id="fRes"></p>
+    <div class="ficha">
+      <span class="skill">Usaste: Anticipación · Estrategia</span>
+      <p class="logro" id="fLogro"></p>
+      <ul id="fList"></ul>
+    </div>
+    <button class="main" id="finNew">Nueva partida</button>
+    <button class="sec" id="finSee">Ver el tablero</button>
+  </div>
+</div>
+
+<div class="modal" id="mSet" hidden role="dialog" aria-modal="true" aria-labelledby="sT">
+  <div class="card">
+    <h2 id="sT">Ajustes</h2>
+    <h3>Nivel de la máquina</h3>
+    <div class="row" id="lvRow"></div>
+    <h3>Juegas con <span style="text-transform:none;letter-spacing:0;font-weight:500">(empieza otra partida)</span></h3>
+    <div class="row"><button data-col="w">Blancas</button><button data-col="b">Negras</button></div>
+    <div class="tog"><span>Revisión de jugadas<small>Califica cada jugada tuya y te dice la mejor.</small></span><button id="revB"></button></div>
+    <div class="tog"><span>Modo predicción<small>Antes de que juegue la máquina, mueve tú su pieza para adivinar.</small></span><button id="predB"></button></div>
+    <p class="note" id="setNote" aria-live="polite"></p>
+    <button class="main" id="setOk">Listo</button>
+  </div>
+</div>
+
+<script>
+const Engine=(()=>{
+const KN=[-33,-31,-18,-14,14,18,31,33],KG=[-17,-16,-15,-1,1,15,16,17],BI=[-17,-15,15,17],RO=[-16,-1,1,16];
+const VAL={p:100,n:320,b:330,r:500,q:900,k:0};
+const PST={
+p:[0,0,0,0,0,0,0,0,50,50,50,50,50,50,50,50,10,10,20,30,30,20,10,10,5,5,10,25,25,10,5,5,0,0,0,20,20,0,0,0,5,-5,-10,0,0,-10,-5,5,5,10,10,-20,-20,10,10,5,0,0,0,0,0,0,0,0],
+n:[-50,-40,-30,-30,-30,-30,-40,-50,-40,-20,0,0,0,0,-20,-40,-30,0,10,15,15,10,0,-30,-30,5,15,20,20,15,5,-30,-30,0,15,20,20,15,0,-30,-30,5,10,15,15,10,5,-30,-40,-20,0,5,5,0,-20,-40,-50,-40,-30,-30,-30,-30,-40,-50],
+b:[-20,-10,-10,-10,-10,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,10,10,5,0,-10,-10,5,5,10,10,5,5,-10,-10,0,10,10,10,10,0,-10,-10,10,10,10,10,10,10,-10,-10,5,0,0,0,0,5,-10,-20,-10,-10,-10,-10,-10,-10,-20],
+r:[0,0,0,0,0,0,0,0,5,10,10,10,10,10,10,5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,0,0,0,5,5,0,0,0],
+q:[-20,-10,-10,-5,-5,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,5,5,5,0,-10,-5,0,5,5,5,5,0,-5,0,0,5,5,5,5,0,-5,-10,5,5,5,5,5,0,-10,-10,0,5,0,0,0,0,-10,-20,-10,-10,-5,-5,-10,-10,-20],
+k:[-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-20,-30,-30,-40,-40,-30,-30,-20,-10,-20,-20,-20,-20,-20,-20,-10,20,20,0,0,0,0,20,20,20,30,10,0,0,10,30,20],
+ke:[-50,-40,-30,-20,-20,-30,-40,-50,-30,-20,-10,0,0,-10,-20,-30,-30,-10,20,30,30,20,-10,-30,-30,-10,30,40,40,30,-10,-30,-30,-10,30,40,40,30,-10,-30,-30,-10,20,30,30,20,-10,-30,-30,-30,0,0,0,0,-30,-30,-50,-30,-30,-30,-30,-30,-30,-50]};
+const CM=new Array(128).fill(15);CM[116]=12;CM[119]=14;CM[112]=13;CM[4]=3;CM[7]=11;CM[0]=7;
+const on=s=>!(s&0x88);
+const isW=p=>p&&p===p.toUpperCase();
+const sqName=s=>'abcdefgh'[s&7]+(8-(s>>4));
+const nameSq=n=>(8-(+n[1]))*16+'abcdefgh'.indexOf(n[0]);
+const MATE=100000;
+
+function fromFen(fen){
+  const [pl,side,cs,ep,h,f]=fen.trim().split(/\s+/);
+  const b=new Array(128).fill('');let r=0,c=0;
+  for(const ch of pl){if(ch==='/'){r++;c=0}else if(/\d/.test(ch))c+=+ch;else{b[r*16+c]=ch;c++}}
+  let castle=0;if(cs&&cs!=='-'){if(cs.includes('K'))castle|=1;if(cs.includes('Q'))castle|=2;if(cs.includes('k'))castle|=4;if(cs.includes('q'))castle|=8}
+  return {b,w:side==='w',castle,ep:ep&&ep!=='-'?nameSq(ep):-1,half:+(h||0),full:+(f||1),hist:[]};
+}
+function toFen(G){
+  let s='';
+  for(let r=0;r<8;r++){let e=0;for(let c=0;c<8;c++){const p=G.b[r*16+c];if(!p)e++;else{if(e){s+=e;e=0}s+=p}}if(e)s+=e;if(r<7)s+='/'}
+  let cs=(G.castle&1?'K':'')+(G.castle&2?'Q':'')+(G.castle&4?'k':'')+(G.castle&8?'q':'');
+  return `${s} ${G.w?'w':'b'} ${cs||'-'} ${G.ep>=0?sqName(G.ep):'-'} ${G.half} ${G.full}`;
+}
+const posKey=G=>toFen(G).split(' ').slice(0,4).join(' ');
+function attacked(G,sq,byW){
+  const b=G.b;
+  if(byW){if(on(sq+15)&&b[sq+15]==='P')return true;if(on(sq+17)&&b[sq+17]==='P')return true}
+  else{if(on(sq-15)&&b[sq-15]==='p')return true;if(on(sq-17)&&b[sq-17]==='p')return true}
+  const N=byW?'N':'n',K=byW?'K':'k',B=byW?'B':'b',R=byW?'R':'r',Q=byW?'Q':'q';
+  for(const o of KN){const t=sq+o;if(on(t)&&b[t]===N)return true}
+  for(const o of KG){const t=sq+o;if(on(t)&&b[t]===K)return true}
+  for(const o of BI){let t=sq+o;while(on(t)){const p=b[t];if(p){if(p===B||p===Q)return true;break}t+=o}}
+  for(const o of RO){let t=sq+o;while(on(t)){const p=b[t];if(p){if(p===R||p===Q)return true;break}t+=o}}
+  return false;
+}
+function kingSq(G,white){const k=white?'K':'k';for(let s=0;s<120;s++)if(on(s)&&G.b[s]===k)return s;return -1}
+const inCheck=G=>attacked(G,kingSq(G,G.w),!G.w);
+function pseudo(G){
+  const b=G.b,w=G.w,out=[];
+  const push=(f,t,p,c,fl,pr='')=>out.push({f,t,p,c,fl,pr});
+  for(let s=0;s<120;s++){
+    if(!on(s))continue;const p=b[s];if(!p||isW(p)!==w)continue;
+    const t=p.toLowerCase();
+    if(t==='p'){
+      const d=w?-16:16,start=w?6:1,last=w?0:7;
+      const addP=(to,c,fl)=>{if((to>>4)===last){for(const pr of'qrbn')push(s,to,p,c,fl,pr)}else push(s,to,p,c,fl)};
+      const one=s+d;
+      if(on(one)&&!b[one]){addP(one,'','n');const two=one+d;if((s>>4)===start&&!b[two])push(s,two,p,'','b')}
+      for(const o of[d-1,d+1]){const to=s+o;if(!on(to))continue;
+        if(b[to]&&isW(b[to])!==w)addP(to,b[to],'c');
+        else if(to===G.ep)push(s,to,p,w?'p':'P','e')}
+    }else if(t==='n'||t==='k'){
+      for(const o of(t==='n'?KN:KG)){const to=s+o;if(!on(to))continue;const q=b[to];if(!q)push(s,to,p,'','n');else if(isW(q)!==w)push(s,to,p,q,'c')}
+      if(t==='k'){
+        if(w&&s===116){
+          if(G.castle&1&&!b[117]&&!b[118]&&b[119]==='R'&&!attacked(G,116,false)&&!attacked(G,117,false)&&!attacked(G,118,false))push(116,118,p,'','k');
+          if(G.castle&2&&!b[115]&&!b[114]&&!b[113]&&b[112]==='R'&&!attacked(G,116,false)&&!attacked(G,115,false)&&!attacked(G,114,false))push(116,114,p,'','q');
+        }else if(!w&&s===4){
+          if(G.castle&4&&!b[5]&&!b[6]&&b[7]==='r'&&!attacked(G,4,true)&&!attacked(G,5,true)&&!attacked(G,6,true))push(4,6,p,'','k');
+          if(G.castle&8&&!b[3]&&!b[2]&&!b[1]&&b[0]==='r'&&!attacked(G,4,true)&&!attacked(G,3,true)&&!attacked(G,2,true))push(4,2,p,'','q');
+        }
+      }
+    }else{
+      const dirs=t==='b'?BI:t==='r'?RO:KG;
+      for(const o of dirs){let to=s+o;while(on(to)){const q=b[to];if(!q)push(s,to,p,'','n');else{if(isW(q)!==w)push(s,to,p,q,'c');break}to+=o}}
+    }
+  }
+  return out;
+}
+function make(G,m){
+  const b=G.b;
+  G.hist.push({m,castle:G.castle,ep:G.ep,half:G.half});
+  b[m.t]=m.pr?(G.w?m.pr.toUpperCase():m.pr):m.p;b[m.f]='';
+  if(m.fl==='e')b[m.t+(G.w?16:-16)]='';
+  else if(m.fl==='k'){b[m.t-1]=b[m.t+1];b[m.t+1]=''}
+  else if(m.fl==='q'){b[m.t+1]=b[m.t-2];b[m.t-2]=''}
+  G.castle&=CM[m.f]&CM[m.t];
+  G.ep=m.fl==='b'?(m.f+m.t)/2:-1;
+  G.half=(m.p==='p'||m.p==='P'||m.c)?0:G.half+1;
+  if(!G.w)G.full++;
+  G.w=!G.w;
+}
+function unmake(G){
+  const h=G.hist.pop(),m=h.m,b=G.b;
+  G.w=!G.w;if(!G.w)G.full--;
+  b[m.f]=m.p;b[m.t]='';
+  if(m.fl==='e')b[m.t+(G.w?16:-16)]=m.c;
+  else if(m.c)b[m.t]=m.c;
+  if(m.fl==='k'){b[m.t+1]=b[m.t-1];b[m.t-1]=''}
+  else if(m.fl==='q'){b[m.t-2]=b[m.t+1];b[m.t+1]=''}
+  G.castle=h.castle;G.ep=h.ep;G.half=h.half;
+}
+function legal(G){
+  const out=[],w=G.w;
+  for(const m of pseudo(G)){make(G,m);if(!attacked(G,kingSq(G,w),!w))out.push(m);unmake(G)}
+  return out;
+}
+function perft(G,d){if(!d)return 1;let n=0;for(const m of legal(G)){make(G,m);n+=perft(G,d-1);unmake(G)}return n}
+
+const LET={n:'C',b:'A',r:'T',q:'D',k:'R'};
+function san(G,m,list){
+  list=list||legal(G);
+  let s;
+  if(m.fl==='k')s='O-O';else if(m.fl==='q')s='O-O-O';
+  else{
+    const t=m.p.toLowerCase();
+    if(t==='p'){s=(m.c?'abcdefgh'[m.f&7]+'x':'')+sqName(m.t)+(m.pr?'='+LET[m.pr]:'')}
+    else{
+      const amb=list.filter(o=>o.p===m.p&&o.t===m.t&&o.f!==m.f);
+      let dis='';
+      if(amb.length){const sf=amb.some(o=>(o.f&7)===(m.f&7)),sr=amb.some(o=>(o.f>>4)===(m.f>>4));dis=!sf?'abcdefgh'[m.f&7]:!sr?String(8-(m.f>>4)):sqName(m.f)}
+      s=LET[t]+dis+(m.c?'x':'')+sqName(m.t);
+    }
+  }
+  make(G,m);const ch=inCheck(G);const mate=ch&&legal(G).length===0;unmake(G);
+  return s+(mate?'#':ch?'+':'');
+}
+const uci=m=>sqName(m.f)+sqName(m.t)+(m.pr||'');
+function material(G){let n=0;for(let s=0;s<120;s++){if(!on(s))continue;const p=G.b[s];if(p&&!'pPkK'.includes(p))n+=VAL[p.toLowerCase()]}return n}
+function evaluate(G){
+  const end=material(G)<=2600;let sc=0;
+  for(let s=0;s<120;s++){
+    if(!on(s))continue;const p=G.b[s];if(!p)continue;
+    const t=p.toLowerCase(),w=isW(p),r=s>>4,c=s&7;
+    const idx=w?r*8+c:(7-r)*8+c;
+    const v=VAL[t]+(t==='k'&&end?PST.ke[idx]:PST[t][idx]);
+    sc+=w?v:-v;
+  }
+  return G.w?sc:-sc;
+}
+const order=ms=>ms.map(m=>({m,o:(m.c?10*VAL[m.c.toLowerCase()]-VAL[m.p.toLowerCase()]+1000:0)+(m.pr==='q'?900:0)})).sort((a,b)=>b.o-a.o).map(x=>x.m);
+let nodes=0,limit=1e9,aborted=false;
+function qs(G,a,b,d){
+  nodes++;if(nodes>limit){aborted=true;return 0}
+  const st=evaluate(G);if(st>=b)return st;if(st>a)a=st;if(d<=0)return st;
+  const caps=order(legal(G).filter(m=>m.c||m.pr==='q'));
+  for(const m of caps){make(G,m);const s=-qs(G,-b,-a,d-1);unmake(G);if(aborted)return 0;if(s>=b)return s;if(s>a)a=s}
+  return a;
+}
+function nega(G,d,a,b,ply){
+  nodes++;if(nodes>limit){aborted=true;return 0}
+  if(G.half>=100)return 0;
+  const ms=legal(G);
+  if(!ms.length)return inCheck(G)?-MATE+ply:0;
+  if(d<=0)return qs(G,a,b,6);
+  let best=-Infinity;
+  for(const m of order(ms)){make(G,m);const s=-nega(G,d-1,-b,-a,ply+1);unmake(G);if(aborted)return 0;if(s>best)best=s;if(s>a)a=s;if(a>=b)break}
+  return best;
+}
+// exact score for every root move at a given depth (from side to move)
+function rootScores(G,depth,maxNodes){
+  nodes=0;limit=maxNodes||400000;aborted=false;
+  const res=[];
+  for(const m of order(legal(G))){
+    make(G,m);const s=-nega(G,depth-1,-Infinity,Infinity,1);unmake(G);
+    if(aborted)break;res.push({m,s});
+  }
+  if(aborted&&depth>1){return rootScores(G,depth-1,maxNodes)}
+  res.sort((x,y)=>y.s-x.s);
+  return res;
+}
+function best(G,depth,maxNodes){
+  nodes=0;limit=maxNodes||400000;aborted=false;
+  let bm=null,a=-Infinity;
+  for(const m of order(legal(G))){
+    make(G,m);const s=-nega(G,depth-1,-Infinity,-a,1);unmake(G);
+    if(aborted)break;if(s>a||!bm){a=s;bm=m}
+  }
+  if(aborted&&depth>1)return best(G,depth-1,maxNodes);
+  return {m:bm,s:a};
+}
+function mateIn(G,n){ // does side to move force mate in n moves? returns list of first moves that do
+  const res=[];
+  for(const m of legal(G)){
+    make(G,m);
+    const ok=forced(G,n-1);
+    unmake(G);if(ok)res.push(m);
+  }
+  return res;
+}
+function forced(G,n){ // side to move (defender) is mated within n more attacker moves
+  const ms=legal(G);
+  if(!ms.length)return inCheck(G);
+  if(n===0)return false;
+  for(const m of ms){make(G,m);const ok=mateIn(G,n).length>0;unmake(G);if(!ok)return false}
+  return true;
+}
+function status(G,keys){
+  const ms=legal(G);
+  if(!ms.length)return inCheck(G)?'mate':'ahogado';
+  if(G.half>=100)return 'cincuenta';
+  let minor=0,other=0;
+  for(let s=0;s<120;s++){if(!on(s))continue;const p=G.b[s];if(!p)continue;const t=p.toLowerCase();if(t==='k')continue;if(t==='n'||t==='b')minor++;else other++}
+  if(!other&&minor<=1)return 'material';
+  if(keys){const k=posKey(G);if(keys.filter(x=>x===k).length>=3)return 'repeticion'}
+  return '';
+}
+return {fromFen,toFen,posKey,legal,make,unmake,perft,san,uci,sqName,nameSq,inCheck,kingSq,evaluate,rootScores,best,mateIn,status,isW,MATE};
+})();
+if(typeof module!=='undefined')module.exports=Engine;
+
+</script>
+<script>
+{
+const E=Engine;
+const $=id=>document.getElementById(id);
+const VS='︎'; // muestra las piezas como símbolo y no como emoji
+const GL={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+const START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const LV=[{id:'n',name:'Aprendiz',d:0,mar:60},{id:'p',name:'Principiante',d:1,mar:160},{id:'i',name:'Intermedio',d:2,mar:35},{id:'a',name:'Avanzado',d:3,mar:5}];
+const PUZ=[
+ {n:1,t:'Mate del pasillo',f:'6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1'},
+ {n:1,t:'Mate del pastor',f:'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'},
+ {n:1,t:'Mate del loco',f:'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2'},
+ {n:1,t:'Dama y rey',f:'k7/8/1K6/8/8/8/8/6Q1 w - - 0 1'},
+ {n:1,t:'Mate de la coz',f:'6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1'},
+ {n:1,t:'Mate árabe',f:'7k/8/5N2/8/8/8/8/6RK w - - 0 1'},
+ {n:1,t:'Juegan negras',f:'r5k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1'},
+ {n:1,t:'Coronación',f:'k7/2P5/1K6/8/8/8/8/8 w - - 0 1'},
+ {n:1,t:'Apertura débil',f:'rnbqkbnr/ppppp2p/5p2/6p1/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3'},
+ {n:2,t:'La escalera',f:'6k1/8/8/8/8/8/R7/1R4K1 w - - 0 1'},
+ {n:2,t:'Rey y torre',f:'k7/8/2K5/8/8/8/8/1R6 w - - 0 1'},
+ {n:2,t:'Mate de Philidor',f:'4r2k/6pp/7N/8/8/1Q6/8/6K1 w - - 0 1'},
+ {n:2,t:'Desviación',f:'1r4k1/5ppp/8/8/8/8/2Q2PPP/2R3K1 w - - 0 1'}];
+const TAG={best:['Mejor jugada','t-best'],exc:['Excelente','t-exc'],good:['Buena','t-good'],inac:['Imprecisión','t-inac'],mist:['Error','t-mist'],blun:['Error grave','t-blun'],book:['Apertura','t-book']};
+const NAMES={rendido:'Te rendiste. Ganó la máquina.',mate:'Jaque mate',ahogado:'Tablas por rey ahogado',cincuenta:'Tablas por la regla de 50 jugadas',material:'Tablas por material insuficiente',repeticion:'Tablas por triple repetición'};
+const PN={p:'peón',n:'caballo',b:'alfil',r:'torre',q:'dama',k:'rey'};
+const FEM={r:1,q:1};
+const LETRA={q:'D',r:'T',b:'A',n:'C'};
+
+let S,G,keys=[],PG=null,sel=-1,targets=[],hint=null,busy=false,last=null,promo=null;
+const C={you:'',them:''}; // las dos líneas de la tarjeta del entrenador
+const lv=()=>LV.find(l=>l.id===S.play.lv)||LV[1];
+const userW=()=>S.play.color==='w';
+const find=(g,u)=>E.legal(g).find(m=>E.uci(m)===u);
+const wp=cp=>{cp=Math.max(-2000,Math.min(2000,cp));return 50+50*(2/(1+Math.exp(-0.00368208*cp))-1)};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const color=w=>w?'blancas':'negras';
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+function save(){store.set('ajz-solved',JSON.stringify(S.puz.solved))}
+
+// ---------- Animación de las piezas ----------
+let anim=null;
+const capName=m=>{const t=m.fl==='e'?'p':m.c.toLowerCase();return (FEM[t]?'una ':'un ')+PN[t]};
+function setAnim(g,m){
+  anim={f:m.f,t:m.t,cap:m.c?{sq:m.fl==='e'?m.t+(g.w?16:-16):m.t,p:m.c}:null,rook:m.fl==='k'?{f:m.t+1,t:m.t-1}:m.fl==='q'?{f:m.t-2,t:m.t+1}:null};
+}
+function runAnim(a){
+  const B=$('board'),el=s=>B.querySelector(`[data-sq="${s}"]`);
+  const slide=(f,t,dur)=>{
+    const fe=el(f),te=el(t);if(!fe||!te)return;const pc=te.querySelector('.pc:not(.ghost)');if(!pc||!pc.animate)return;
+    const r1=fe.getBoundingClientRect(),r2=te.getBoundingClientRect();
+    pc.style.zIndex=10;
+    const an=pc.animate([{transform:`translate(${r1.left-r2.left}px,${r1.top-r2.top}px) scale(1.15)`},{transform:'translateY(-1px) scale(1)'}],{duration:dur,easing:'cubic-bezier(.25,.8,.25,1)'});
+    an.onfinish=()=>{pc.style.zIndex=''};
+  };
+  if(a.cap){
+    const ce=el(a.cap.sq);
+    if(ce&&ce.animate){
+      const g=document.createElement('span');g.className='pc ghost '+(E.isW(a.cap.p)?'pw':'pb');g.textContent=GL[a.cap.p.toLowerCase()]+VS;ce.appendChild(g);
+      g.animate([{opacity:1,transform:'scale(1)'},{opacity:1,transform:'scale(1)',offset:.5},{opacity:0,transform:'scale(.2) rotate(30deg)'}],{duration:560,easing:'ease-in',fill:'forwards'}).onfinish=()=>g.remove();
+      const bm=document.createElement('span');bm.className='boom';ce.appendChild(bm);
+      bm.animate([{opacity:0,transform:'scale(.3)'},{opacity:1,transform:'scale(.95)',offset:.45},{opacity:0,transform:'scale(1.5)'}],{duration:600,delay:220,fill:'forwards'}).onfinish=()=>bm.remove();
+    }
+  }
+  slide(a.f,a.t,340);if(a.rook)slide(a.rook.f,a.rook.t,340);
+}
+
+// ---------- Estado de la partida ----------
+function loadPlay(){
+  G=E.fromFen(START);keys=[E.posKey(G)];last=null;
+  for(const u of S.play.moves){const m=find(G,u);if(!m)break;E.make(G,m);keys.push(E.posKey(G));last=m}
+}
+function loadPuz(){
+  const p=PUZ[S.puz.i];PG=E.fromFen(p.f);S.puz.side=PG.w;S.puz.stage=0;S.puz.done=false;S.puz.fails=0;S.puz.saw=false;last=null;hint=null;sel=-1;targets=[];promo=null;
+  coach(`<p><b>${esc(p.t)}</b></p><p>Juegan ${color(PG.w)}: da jaque mate en ${p.n} jugada${p.n>1?'s':''}.</p>`);
+}
+const cur=()=>S.mode==='play'?G:PG;
+function over(){return S.mode==='play'?(S.play.result||E.status(G,keys)):''}
+function canMove(){
+  if(busy||promo)return false;
+  if(S.mode==='puz')return !S.puz.done&&PG.w===S.puz.side;
+  if(over())return false;
+  return G.w===userW()||S.play.await;
+}
+
+// ---------- Tarjeta del entrenador ----------
+// Partida: línea 1 = tu jugada; línea 2 = la máquina o qué hacer ahora; abajo, los números.
+function say(you,them){
+  if(you!==undefined)C.you=you;if(them!==undefined)C.them=them;
+  $('coach').innerHTML=`<div class="cy">${C.you}</div><div class="ct">${C.them}</div>${statsLine()}`;
+}
+// Problemas: texto libre
+function coach(h){C.you='';C.them='';$('coach').innerHTML=h}
+
+function accuracy(){
+  const a=S.play.reviews.filter(r=>r&&r.c!=='book').map(r=>r.a);
+  return a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):null;
+}
+function lastEval(){const r=[...S.play.reviews].reverse().find(x=>x&&x.e);return r?r.e:null}
+function statsLine(){
+  const acc=accuracy(),p=S.play.pred,ev=lastEval();const out=[];
+  if(acc!==null)out.push(`<span>Precisión <b>${acc}%</b></span>`);
+  if(S.play.predict||p.t)out.push(`<span>Adivinaste <b>${p.ok} de ${p.t}</b></span>`);
+  if(S.play.hints)out.push(`<span>Pistas <b>${S.play.hints}</b></span>`);
+  if(ev&&S.play.review)out.push(ev.startsWith('mate')?`<span>Ventaja <b>${ev.endsWith('blancas')?'blancas':'negras'}: hay mate</b></span>`:`<span>Ventaja <b>${esc(ev.replace('.',','))}</b></span>`);
+  return `<div class="stats">${out.join('')}</div>`;
+}
+function reviewShort(r){
+  if(!r)return '';
+  const [lab,cl]=TAG[r.c];
+  let txt;
+  if(r.c==='book')txt='apertura conocida';
+  else if(r.c==='best')txt='la más fuerte';
+  else txt=`mejor: <b>${esc(r.b)}</b>`;
+  if(r.k)txt=`capturaste ${r.k} · `+txt;
+  return `<span class="tag ${cl}">${lab}</span><b>${esc(r.s)}</b> · ${txt}`;
+}
+function lastUserReview(){return [...S.play.reviews].reverse().find(r=>r&&r.c!=='book')}
+
+// ---------- Dibujo ----------
+function capRow(g,white){ // piezas del otro color capturadas por `white`
+  const cnt={p:8,n:2,b:2,r:2,q:1},have={p:0,n:0,b:0,r:0,q:0};let mine=0,their=0;
+  const V={p:1,n:3,b:3,r:5,q:9,k:0};
+  for(const p of g.b){if(!p)continue;const t=p.toLowerCase();if(E.isW(p)!==white){if(t in have)have[t]++;their+=V[t]}else mine+=V[t]}
+  let s='';for(const t of['q','r','b','n','p']){const k=Math.max(0,cnt[t]-have[t]);if(k)s+=`<span>${GL[t]}${VS}${k>1?`<small>×${k}</small>`:''}</span>`}
+  const d=mine-their;
+  return s+(d>0?`<small>+${d}</small>`:'');
+}
+function sqLabel(sq,p){
+  if(!p)return E.sqName(sq);
+  const t=p.toLowerCase(),w=E.isW(p);
+  return `${E.sqName(sq)} ${PN[t]} ${w?(FEM[t]?'blanca':'blanco'):(FEM[t]?'negra':'negro')}`;
+}
+function badge(txt,wait){return ` <span class="turn${wait?' wait':''}">${txt}</span>`}
+function render(){
+  const g=cur(),play=S.mode==='play';
+  const flip=play?!userW():!S.puz.side;
+  const chk=E.inCheck(g)?E.kingSq(g,g.w):-1;
+  let h='';
+  for(let rr=0;rr<8;rr++)for(let cc=0;cc<8;cc++){
+    const r=flip?7-rr:rr,c=flip?7-cc:cc,sq=r*16+c,p=g.b[sq];
+    let cl='sq '+((r+c)%2?'d':'l');
+    if(last&&last.f===sq)cl+=' lastf';
+    if(last&&last.t===sq)cl+=' lastt';
+    if(hint&&(hint.f===sq||hint.t===sq))cl+=' hint';
+    if(sq===sel)cl+=' sel';
+    if(sq===chk)cl+=' chk';
+    let inner=p?`<span class="pc ${E.isW(p)?'pw':'pb'}">${GL[p.toLowerCase()]}${VS}</span>`:'';
+    if(targets.includes(sq))inner+=p?'<span class="ring"></span>':'<span class="dot"></span>';
+    if(rr===7)inner+=`<span class="co f">${'abcdefgh'[c]}</span>`;
+    if(cc===0)inner+=`<span class="co r">${8-r}</span>`;
+    h+=`<button class="${cl}" data-sq="${sq}" aria-label="${sqLabel(sq,p)}">${inner}</button>`;
+  }
+  $('board').innerHTML=h;
+  const meW=play?userW():S.puz.side;
+  if(play){
+    const ended=!!over(),oppTurn=!ended&&G.w!==userW();
+    let ob='',mb='';
+    if(!ended){
+      if(S.play.await)ob=badge('Adivina su jugada',true);
+      else if(oppTurn&&busy)ob=badge('Pensando…',true);
+      else if(!oppTurn&&!busy)mb=badge('Tu turno');
+    }
+    $('oppName').innerHTML=`<b>Máquina</b> · ${lv().name}${ob}`;
+    $('meName').innerHTML=`<b>Tú</b> · ${color(userW())}${mb}`;
+  }else{
+    const myTurn=!S.puz.done&&PG.w===S.puz.side&&!busy;
+    $('oppName').innerHTML=`<b>Problema ${S.puz.i+1} de ${PUZ.length}</b>${busy?badge('Responde…',true):''}`;
+    $('meName').innerHTML=`<b>Tú</b> · ${color(meW)}${myTurn?badge('Tu turno'):S.puz.done?badge('Resuelto'):''}`;
+  }
+  $('capTop').innerHTML=play?capRow(g,!meW):'';$('capBot').innerHTML=play?capRow(g,meW):'';
+  $('tPlay').setAttribute('aria-pressed',play);$('tPuz').setAttribute('aria-pressed',!play);
+  $('playUI').hidden=!play;$('puzUI').hidden=play;$('setB').hidden=!play;
+  if(play)renderPlay();else renderPuz();
+  renderPromo();renderSet();aiRender();
+  if(anim){const a=anim;anim=null;if(!matchMedia('(prefers-reduced-motion: reduce)').matches)runAnim(a)}
+}
+function renderPlay(){
+  ['hintB','undoB','newB'].forEach(id=>$(id).disabled=busy);
+  $('resB').disabled=busy||!!over()||!S.play.moves.length;
+  const sans=S.play.sans,rv=S.play.reviews;
+  if(!sans.length){$('moves').innerHTML='<span class="empty">Aún no hay jugadas.</span>';return}
+  let h='';
+  for(let i=0;i<sans.length;i+=2){
+    const cell=k=>{if(k>=sans.length)return '<span></span>';const r=rv[k];return `<span>${esc(sans[k])}${r?`<i class="${TAG[r.c][1]}" title="${TAG[r.c][0]}"></i>`:''}</span>`};
+    h+=`<span class="n">${i/2+1}.</span>${cell(i)}${cell(i+1)}`;
+  }
+  $('moves').innerHTML=h;$('moves').scrollTop=1e5;
+}
+function renderPuz(){
+  $('pzList').innerHTML=PUZ.map((p,i)=>`<button data-pz="${i}" class="${S.puz.solved.includes(i)?'ok':''}" aria-current="${i===S.puz.i}" aria-label="Problema ${i+1}: ${esc(p.t)}">${i+1}</button>`).join('');
+  $('pPrev').disabled=S.puz.i===0||busy;$('pNext').disabled=S.puz.i===PUZ.length-1||busy;$('pSol').disabled=busy||S.puz.done;
+}
+function renderSet(){
+  $('lvRow').innerHTML=LV.map(l=>`<button data-lv="${l.id}" aria-pressed="${l.id===S.play.lv}">${l.name}</button>`).join('');
+  document.querySelectorAll('[data-col]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.col===S.play.color));
+  $('revB').textContent=S.play.review?'Activa':'Apagada';$('revB').setAttribute('aria-pressed',S.play.review);
+  $('predB').textContent=S.play.predict?'Activo':'Apagado';$('predB').setAttribute('aria-pressed',S.play.predict);
+}
+
+// ---------- Coronación: elegir pieza ----------
+function renderPromo(){
+  const box=$('promo');
+  if(!promo){box.hidden=true;return}
+  const w=promo.white;
+  $('promoOpts').innerHTML=['q','r','b','n'].map(t=>`<button data-pr="${t}" aria-label="${PN[t]}"><span class="${w?'pw':'pb'}">${GL[t]}${VS}</span><small>${PN[t][0].toUpperCase()+PN[t].slice(1)}</small></button>`).join('');
+  box.hidden=false;
+  const f=box.querySelector('[data-pr="q"]');if(f)f.focus({preventScroll:true});
+}
+function closePromo(){promo=null;sel=-1;targets=[];render()}
+
+// ---------- Ventanas ----------
+let opener=null;
+function openModal(id){
+  opener=document.activeElement;$(id).hidden=false;
+  const b=$(id).querySelector('.main');if(b)b.focus({preventScroll:true});
+  if(id==='mSet')$('setNote').textContent='';
+  if(id==='mRes')$('resNo').focus({preventScroll:true}); // por defecto: seguir jugando
+}
+function closeModal(id){
+  $(id).hidden=true;if(id==='mHelp')store.set('ajz-ayuda','1');
+  if(opener&&opener.focus)opener.focus({preventScroll:true});opener=null;
+}
+const openModalId=()=>['mHelp','mSet','mRes','mFin'].find(id=>!$(id).hidden);
+
+// ---------- Entrenador IA ----------
+let AI=null,aiBusy=false,aiCtl=null;
+const QS={play:[['why','¿Por qué mi última jugada no fue la mejor?'],['plan','¿Cuál es el plan ahora?'],['threat','¿Qué amenaza el rival?'],['open','¿Qué apertura estamos jugando?']],
+          puz:[['hint','Dame una pista sin decirme la solución'],['pattern','¿Qué patrón de mate es este?'],['explain','Explícame la solución']]};
+function evalTxt(sW){if(Math.abs(sW)>E.MATE-500)return sW>0?'mate para blancas':'mate para negras';const v=(sW/100).toFixed(1);return (sW>0?'+':'')+v}
+function aiContext(){
+  const g=cur(),fen=E.toFen(g);
+  const top=E.rootScores(g,2,60000).slice(0,3).map(x=>`${E.san(g,x.m)} (${evalTxt(g.w?x.s:-x.s)})`).join(', ');
+  if(S.mode==='play'){
+    const sans=S.play.sans;let list='';
+    for(let i=0;i<sans.length;i+=2)list+=`${i/2+1}. ${sans[i]}${sans[i+1]?' '+sans[i+1]:''} `;
+    const lastUser=lastUserReview();
+    return `Modo: partida contra la máquina (nivel ${lv().name}). Daniel juega con ${color(userW())}.
+Jugadas: ${list||'ninguna'}
+FEN actual: ${fen}
+Turno de: ${color(g.w)}
+Estado: ${over()?NAMES[over()]:E.inCheck(g)?'en jaque':'normal'}
+Última jugada revisada de Daniel: ${lastUser?`${lastUser.s}, calificada como "${TAG[lastUser.c][0]}"; la mejor según el motor era ${lastUser.b}; evaluación tras su jugada ${lastUser.e}`:'ninguna todavía'}
+Mejores jugadas del motor para el bando que mueve (evaluación en peones, + favorece a blancas): ${top||'no hay jugadas legales'}`;
+  }
+  const p=PUZ[S.puz.i],left=p.n-S.puz.stage,sol=S.puz.done?[]:E.mateIn(g,left).map(m=>E.san(g,m));
+  return `Modo: problema de ajedrez "${p.t}". Juegan ${color(S.puz.side)} y dan mate en ${p.n}.
+FEN actual: ${fen}
+${S.puz.done?'El problema ya está resuelto.':`Jugada(s) correcta(s) desde aquí: ${sol.join(', ')}. No la reveles salvo que Daniel pida explícitamente la solución o la explicación.`}`;
+}
+const AI_RULES=`Eres un entrenador de ajedrez paciente para Daniel, un adulto chileno que está retomando el ajedrez y quiere mejorar su capacidad de anticipar jugadas. Responde en español claro y cercano, en máximo 110 palabras, sin formato markdown. Explica cualquier término técnico con palabras simples. Usa notación algebraica con letras en español (R rey, D dama, T torre, A alfil, C caballo). No inventes variantes: apóyate en los datos del motor que te doy, y si no estás seguro de algo, dilo. Termina con una idea práctica que pueda usar en sus próximas partidas.`;
+function aiRender(){
+  if(!AI){$('ai').hidden=true;return}
+  $('ai').hidden=false;
+  const lu=S.mode==='play'?lastUserReview():null,bad=lu&&['inac','mist','blun'].includes(lu.c);
+  $('qs').innerHTML=QS[S.mode].map(([k,t])=>`<button data-ask="${k}"${k==='why'&&bad?' class="hot"':''}${aiBusy?' disabled':''}>${t}</button>`).join('');
+  $('aiSend').disabled=aiBusy;
+}
+function bubble(role,text){const d=document.createElement('div');d.className='msg '+role;d.textContent=text;$('chat').appendChild(d);$('chat').scrollTop=1e5;return d}
+async function ask(q){
+  if(!AI||aiBusy||busy||!q.trim())return;
+  aiBusy=true;aiRender();
+  bubble('u',q);const out=bubble('a','Pensando…');
+  const hist=S.chat.slice(-6);
+  const input=[...hist,{role:'user',content:`${AI_RULES}\n\n${aiContext()}\n\nPregunta de Daniel: ${q}`}];
+  aiCtl=new AbortController();
+  try{
+    const r=await AI(input,{cache:false,signal:aiCtl.signal,onText:({text})=>{out.textContent=text.replace(/\*\*/g,'');$('chat').scrollTop=1e5}});
+    const t=(r.text||'').replace(/\*\*/g,'').trim();out.textContent=t||'No recibí respuesta. Intenta de nuevo.';
+    S.chat.push({role:'user',content:q},{role:'assistant',content:t});
+  }catch(e){
+    out.className='msg err';
+    out.textContent=e&&e.code==='rate_limited'?'El entrenador necesita un respiro. Intenta en un minuto.':e&&e.code==='not_granted'?'No diste permiso para consultar a Claude desde esta página.':'No pude conectar con el entrenador. Intenta otra vez.';
+    if(e&&e.code==='not_granted'){AI=null}
+  }
+  aiBusy=false;aiRender();
+}
+document.getElementById('aiF').addEventListener('submit',e=>{e.preventDefault();const q=$('aiI').value;$('aiI').value='';ask(q)});
+(async()=>{try{const s=await window.claude?.use?.('sample');if(s){AI=s;aiRender();render()}}catch(e){}})();
+
+// ---------- Jugar ----------
+function classify(R,m,san){
+  const best=R[0],it=R.find(x=>E.uci(x.m)===E.uci(m))||best;
+  const loss=Math.max(0,wp(best.s)-wp(it.s));
+  const a=Math.max(0,Math.min(100,103.1668*Math.exp(-0.04354*loss)-3.1669));
+  const c=E.uci(m)===E.uci(best.m)||loss<.5?'best':loss<2?'exc':loss<5?'good':loss<10?'inac':loss<20?'mist':'blun';
+  const sW=G.w?it.s:-it.s;
+  return {c,a,s:san,b:E.san(G,best.m),e:evalTxt(sW)};
+}
+function endCheck(){
+  const st=over();if(!st)return false;
+  let res=NAMES[st];
+  if(st==='mate')res+=G.w===userW()?'. Ganó la máquina.':'. ¡Ganaste!';
+  if(st==='rendido')C.you='';
+  say(`<b>${res}</b>`,'Toca <b>Nueva partida</b> para jugar otra.');
+  render();
+  if(!S.play.fin){S.play.fin=true;setTimeout(()=>showFin(st,res),700)}   // la ficha sale una vez por partida
+  return true;
+}
+// Ficha al terminar la partida: solo datos reales
+function showFin(st,res){
+  const pl=(n,uno,varios)=>n===1?uno:varios;
+  const win=st==='mate'&&G.w!==userW(),lose=st==='rendido'||(st==='mate'&&G.w===userW());
+  $('fT').textContent=win?'¡Ganaste!':st==='rendido'?'Te rendiste':lose?'Ganó la máquina':'Tablas';
+  $('fRes').textContent=res;
+  const n=S.play.sans.filter((_,i)=>(i%2===0)===userW()).length;       // tus jugadas
+  const rv=S.play.reviews.filter(r=>r&&r.c!=='book');                    // tus jugadas calificadas
+  const top=rv.filter(r=>r.c==='best'||r.c==='exc').length,graves=rv.filter(r=>r.c==='blun').length;
+  let racha=0,k=0;for(const r of rv){k=['best','exc','good'].includes(r.c)?k+1:0;if(k>racha)racha=k}
+  const p=S.play.pred,h=S.play.hints||0,u=S.play.undos||0,acc=accuracy();
+  $('fLogro').textContent=win?`Le ganaste a la máquina en nivel ${lv().name}.`
+    :rv.length&&!graves?'Toda la partida sin errores graves.'
+    :p.ok?`Anticipaste ${p.ok} ${pl(p.ok,'jugada','jugadas')} de la máquina.`
+    :racha>=3?`Encadenaste ${racha} jugadas buenas seguidas.`
+    :`Jugaste ${n} ${pl(n,'jugada','jugadas')} contra el nivel ${lv().name}.`;
+  $('fList').innerHTML=[
+    `Hiciste ${n} ${pl(n,'jugada','jugadas')} contra el nivel ${lv().name}.`,
+    acc!==null?`Precisión: ${acc}%. ${top} de ${rv.length} ${pl(top,'fue','fueron')} la mejor o ${pl(top,'excelente','excelentes')}.`:'Activa «Revisión de jugadas» en ⚙ Ajustes para ver tu precisión.',
+    rv.length?(graves?`Errores graves: ${graves}. Búscalos en la lista (punto rojo).`:'Ningún error grave.'):'',
+    racha>=3?`Tu mejor racha: ${racha} jugadas buenas o mejores seguidas.`:'',
+    p.t?`Adivinaste ${p.ok} de ${p.t} jugadas de la máquina.`:'',
+    h?`Usaste ${h} ${pl(h,'pista','pistas')}.`:'Sin pistas.',
+    u?`Deshiciste ${u} ${pl(u,'vez','veces')}.`:''
+  ].filter(Boolean).map(t=>`<li>${t}</li>`).join('');
+  openModal('mFin');
+}
+function userMove(m){
+  const san=E.san(G,m);busy=true;sel=-1;targets=[];hint=null;
+  setAnim(G,m);E.make(G,m);last=m;
+  say(S.play.review?`<b>${esc(san)}</b> <span class="muted">· analizando…</span>`:`Jugaste <b>${esc(san)}</b>`,'');render();
+  setTimeout(()=>{
+    let r=null;
+    if(S.play.review){E.unmake(G);try{const R=E.rootScores(G,3,150000);if(R.length){r=classify(R,m,san);r.k=m.c?capName(m):''}}catch(e){}E.make(G,m)}
+    keys.push(E.posKey(G));
+    S.play.moves.push(E.uci(m));S.play.sans.push(san);S.play.reviews.push(r);
+    busy=false;
+    if(r)C.you=reviewShort(r);
+    if(endCheck())return;
+    if(S.play.predict){S.play.await=true;say(undefined,`<b>¿Qué jugará la máquina?</b> Mueve una pieza ${G.w?'blanca':'negra'} para adivinar.`);render();return}
+    engineMove();
+  },420);
+}
+// Aprendiz: mira solo su propia jugada (no revisa tus respuestas ni las capturas que siguen),
+// por eso a veces deja piezas sin defender, como alguien que está aprendiendo. Nunca deja pasar un mate en 1.
+function shallow(g){
+  const out=[];
+  for(const m of E.legal(g)){E.make(g,m);const n=E.legal(g).length;const s=!n?(E.inCheck(g)?E.MATE:0):-E.evaluate(g);E.unmake(g);out.push({m,s})}
+  return out.sort((a,b)=>b.s-a.s);
+}
+const THINK=550; // la máquina "piensa" al menos este tiempo, para que se vea su jugada
+function engineMove(){
+  busy=true;say(undefined,'<span class="muted">La máquina está pensando…</span>');render();
+  setTimeout(()=>{
+    const t0=Date.now(),L=lv();let R=[];
+    try{R=L.d===0?shallow(G):E.rootScores(G,L.d,L.d===3?150000:200000)}catch(e){}
+    if(!R.length){const ms=E.legal(G);if(!ms.length){busy=false;endCheck()||render();return}R=[{m:ms[0],s:0}]} // seguro: nunca queda trabada
+    let pick=R[0];
+    if(R[0].s<E.MATE-500){const pool=R.filter(x=>x.s>=R[0].s-L.mar);pick=pool[Math.floor(Math.random()*pool.length)]}
+    setTimeout(()=>playEngine(pick.m),Math.max(0,THINK-(Date.now()-t0)));
+  },40);
+}
+function playEngine(m){
+  const san=E.san(G,m);
+  let pm='';
+  if(S.play.pu){S.play.pred.t++;const ok=S.play.pu===E.uci(m);if(ok)S.play.pred.ok++;
+    pm=ok?'<b>✓ ¡Adivinaste!</b> ':`Predijiste <b>${esc(S.play.ps)}</b>. `;S.play.pu=null}
+  setAnim(G,m);E.make(G,m);keys.push(E.posKey(G));last=m;
+  S.play.moves.push(E.uci(m));S.play.sans.push(san);S.play.reviews.push(null);
+  const chk=E.inCheck(G);
+  busy=false;
+  say(undefined,`${pm}Máquina: <b>${esc(san)}</b>${m.c?`, capturó tu ${PN[m.fl==='e'?'p':m.c.toLowerCase()]}`:''}.${chk&&!E.status(G)?' <b>¡Jaque!</b>':''}`);
+  if(!endCheck())render();
+}
+function puzMove(m){
+  const p=PUZ[S.puz.i],left=p.n-S.puz.stage,san=E.san(PG,m);
+  let ok;
+  if(left===1){E.make(PG,m);ok=E.status(PG)==='mate';E.unmake(PG)}
+  else ok=E.mateIn(PG,left).some(x=>E.uci(x)===E.uci(m));
+  sel=-1;targets=[];hint=null;
+  if(!ok){S.puz.fails=(S.puz.fails||0)+1;coach(`<p><span class="tag t-mist">No es esa</span><b>${esc(san)}</b></p><p>No fuerza el mate. Mira qué casillas tiene el rey para escapar e intenta otra vez.</p>`);render();return}
+  setAnim(PG,m);E.make(PG,m);last=m;S.puz.stage++;
+  if(E.status(PG)==='mate'){
+    S.puz.done=true;if(!S.puz.solved.includes(S.puz.i))S.puz.solved.push(S.puz.i);save();
+    // ficha corta del problema: solo datos reales
+    const f=S.puz.fails||0;
+    const ficha=S.puz.saw?'Lo terminaste con la solución a la vista: vuelve a intentarlo más tarde sin mirarla.'
+      :f?`Lo encontraste tras ${f} ${f>1?'intentos fallidos':'intento fallido'}.`:'¡Lo viste a la primera!';
+    coach(`<p><span class="tag t-best">¡Resuelto!</span><b>${esc(san)}</b></p><p>Jaque mate. Llevas ${S.puz.solved.length} de ${PUZ.length} problemas.${S.puz.i<PUZ.length-1?' Toca <b>Siguiente</b>.':''}</p><p><b>Usaste: anticipación.</b> ${ficha}${p.n>1&&!S.puz.saw?` Calculaste ${p.n} jugadas adelante.`:''}</p>`);render();return;
+  }
+  busy=true;coach(`<p><span class="tag t-best">¡Bien!</span><b>${esc(san)}</b></p><p class="muted">Ahora responde el rival…</p>`);render();
+  setTimeout(()=>{
+    const ms=E.legal(PG),r=ms[Math.floor(Math.random()*ms.length)],rs=E.san(PG,r);
+    setAnim(PG,r);E.make(PG,r);last=r;busy=false;
+    coach(`<p>El rival jugó <b>${esc(rs)}</b>.</p><p>Termina el mate en ${p.n-S.puz.stage} jugada${p.n-S.puz.stage>1?'s':''}.</p>`);render();
+  },600);
+}
+function commit(m){
+  if(S.mode==='puz'){puzMove(m);return}
+  if(S.play.await){S.play.await=false;S.play.pu=E.uci(m);S.play.ps=E.san(G,m);sel=-1;targets=[];
+    say(undefined,`Tu predicción: <b>${esc(S.play.ps)}</b>. Veamos…`);engineMove();return}
+  userMove(m);
+}
+function tap(sq){
+  if(promo){closePromo();return}
+  if(!canMove()){
+    if(S.mode==='play'&&over()&&!busy)say(undefined,'La partida terminó. Toca <b>Nueva partida</b>.');
+    return;
+  }
+  const g=cur(),p=g.b[sq];
+  if(sel>=0&&targets.includes(sq)){
+    const ms=E.legal(g).filter(m=>m.f===sel&&m.t===sq);
+    if(ms.length>1&&ms[0].pr){promo={ms,white:g.w};render();return}
+    commit(ms[0]);return;
+  }
+  if(p&&E.isW(p)===g.w&&sq!==sel){sel=sq;targets=E.legal(g).filter(m=>m.f===sq).map(m=>m.t)}
+  else{sel=-1;targets=[]}
+  render();
+}
+function newGame(){
+  S.play.result='';S.play.moves=[];S.play.sans=[];S.play.reviews=[];S.play.await=false;S.play.pu=null;S.play.hints=0;S.play.pred={ok:0,t:0};
+  S.play.undos=0;S.play.fin=false;
+  loadPlay();sel=-1;targets=[];hint=null;promo=null;
+  say(`<b>Nueva partida</b> · juegas con ${color(userW())}`,userW()?'Empiezas tú: mueve una pieza.':'La máquina abre.');
+  render();if(!userW())engineMove();
+}
+function undo(){
+  if(busy||!S.play.moves.length)return;
+  const pop=()=>{S.play.moves.pop();S.play.sans.pop();S.play.reviews.pop()};
+  S.play.result='';S.play.fin=false;S.play.undos=(S.play.undos||0)+1;pop();
+  if(S.play.moves.length%2!==(userW()?0:1))pop();
+  S.play.await=false;S.play.pu=null;loadPlay();sel=-1;targets=[];hint=null;promo=null;
+  if(G.w!==userW()){say('<b>Jugada deshecha</b>','Volvimos al inicio: la máquina abre de nuevo.');render();engineMove();return}
+  say('<b>Jugada deshecha</b>','Tu turno otra vez.');render();
+}
+function showHint(){
+  if(S.mode==='play'){
+    if(!canMove()||S.play.await)return;
+    busy=true;say(undefined,'<span class="muted">Buscando una buena jugada…</span>');render();
+    setTimeout(()=>{let b=null;try{b=E.best(G,3,150000)}catch(e){}busy=false;if(!b||!b.m){say(undefined,'No encontré una pista ahora. Intenta otra vez.');render();return}hint=b.m;S.play.hints++;say(undefined,`<span class="tag t-book">Pista</span>Prueba <b>${esc(E.san(G,b.m))}</b> (en azul).`);render()},40);
+  }else{
+    if(S.puz.done||busy)return;
+    const left=PUZ[S.puz.i].n-S.puz.stage,ms=E.mateIn(PG,left);
+    if(ms.length){hint=ms[0];S.puz.saw=true;coach(`<p><span class="tag t-book">Solución</span><b>${esc(E.san(PG,ms[0]))}</b></p><p>Está marcada en azul. Hazla tú en el tablero.</p>`);render()}
+  }
+}
+
+document.addEventListener('click',e=>{
+  const md=e.target.classList&&e.target.classList.contains('modal')?e.target.id:null;
+  if(md){closeModal(md);return} // tocar fuera de la tarjeta la cierra
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.sq){tap(+b.dataset.sq);return}
+  if(b.dataset.pr){if(!promo)return;const m=promo.ms.find(x=>x.pr===b.dataset.pr);promo=null;commit(m);return}
+  if(b.dataset.ask){const qq=[...QS.play,...QS.puz].find(x=>x[0]===b.dataset.ask);if(qq)ask(qq[1]);return}
+  if(b.dataset.lv){
+    if(b.dataset.lv===S.play.lv)return;
+    S.play.lv=b.dataset.lv;renderSet();
+    const mid=S.play.moves.length&&!over();
+    $('setNote').textContent=`Nivel ${lv().name}.`+(mid?' Se aplica desde la próxima jugada de la máquina.':'');
+    render();return}
+  if(b.dataset.col){if(busy)return;if(b.dataset.col!==S.play.color){S.play.color=b.dataset.col;closeModal('mSet');newGame()}return}
+  if(b.dataset.pz){if(busy)return;S.puz.i=+b.dataset.pz;loadPuz();render();return}
+  switch(b.id){
+    case 'helpB':openModal('mHelp');break;
+    case 'helpOk':closeModal('mHelp');break;
+    case 'setB':openModal('mSet');break;
+    case 'setOk':closeModal('mSet');break;
+    case 'finNew':closeModal('mFin');if(!busy)newGame();break;
+    case 'finSee':closeModal('mFin');break;
+    case 'promoNo':closePromo();break;
+    case 'tPlay':if(busy||S.mode==='play')return;S.mode='play';loadPlay();sel=-1;targets=[];hint=null;promo=null;
+      say(S.play.moves.length?'<b>Partida en curso</b>':'<b>Partida nueva</b>',over()?'La partida terminó. Toca <b>Nueva partida</b>.':G.w===userW()?'Mueve una pieza.':'');
+      render();if(!over()&&G.w!==userW()&&!S.play.await)engineMove();break;
+    case 'tPuz':if(busy||S.mode==='puz')return;S.mode='puz';loadPuz();render();break;
+    case 'hintB':case 'pSol':showHint();break;
+    case 'undoB':undo();break;
+    case 'newB':if(!busy)newGame();break;
+    case 'resB':if(!busy&&!over()&&S.play.moves.length)openModal('mRes');break;
+    case 'resNo':closeModal('mRes');break;
+    case 'resYes':closeModal('mRes');if(busy||over())break;
+      S.play.result='rendido';S.play.await=false;S.play.pu=null;sel=-1;targets=[];hint=null;promo=null;endCheck();break;
+    case 'revB':S.play.review=!S.play.review;renderSet();say();break;
+    case 'predB':S.play.predict=!S.play.predict;renderSet();
+      if(!S.play.predict&&S.play.await){S.play.await=false;if(!busy&&!over()&&G.w!==userW())engineMove()}
+      $('setNote').textContent=S.play.predict?'Desde tu próxima jugada adivinarás la de la máquina.':'';
+      say();render();break;
+    case 'pPrev':if(!busy&&S.puz.i>0){S.puz.i--;loadPuz();render()}break;
+    case 'pNext':if(!busy&&S.puz.i<PUZ.length-1){S.puz.i++;loadPuz();render()}break;
+  }
+});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  const md=openModalId();if(md){closeModal(md);return}
+  if(promo){closePromo();return}
+  if(sel>=0){sel=-1;targets=[];render()}
+});
+
+function start(data){
+  let solved=[];try{solved=JSON.parse(store.get('ajz-solved')||'[]')}catch(e){}
+  if(data&&data.play&&data.puz){S=data;S.play.await=false;S.play.pu=null}
+  else{
+    S={mode:'play',play:{lv:'i',color:'w',moves:[],sans:[],reviews:[],review:true,predict:false,pred:{ok:0,t:0},hints:0,await:false,pu:null},
+       puz:{i:0,solved,stage:0,done:false,side:true}};
+  }
+  if(!Array.isArray(S.puz.solved))S.puz.solved=solved;
+  if(!Array.isArray(S.chat))S.chat=[];
+  if(typeof S.play.result!=='string')S.play.result='';
+  loadPlay();
+  if(S.mode==='puz'){loadPuz()}
+  else if(!S.play.moves.length)say('<b>Nueva partida</b> · juegas con '+color(userW()),userW()?'Empiezas tú: mueve una pieza.':'');
+  else say('<b>Partida en curso</b>',over()?'La partida terminó. Toca <b>Nueva partida</b>.':'');
+  render();
+  if(!store.get('ajz-ayuda'))openModal('mHelp');
+  if(S.mode==='play'&&!over()&&G.w!==userW())engineMove();
+}
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>

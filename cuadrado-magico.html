@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cuadrado mágico</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;500;700&family=Special+Elite&family=Noto+Sans+Symbols+2&display=swap">
+<style>
+/* VOICE "El club y el cuaderno" (guía de estilo v1.1): juego de lógica, sereno y concentrado
+   IDEA un tablero de marfil sobre la mesa de paño verde del club
+   PICTURE el tablero grande, con las sumas al final de cada fila y al pie de cada columna
+   COLOUR verde paño, casillas marfil, latón para lo seleccionado y las sumas exactas, burdeos para errores y como acento del juego
+   TYPE DM Serif Display para el título + DM Sans para números y texto
+   LAYOUT 1.3.1: celular = encabezado en una fila, niveles, tablero y teclado pegado debajo, todo sin bajar;
+          pantalla ancha o celular girado = tablero a la izquierda y controles a la derecha
+   1.3.7: la Pista sigue la solución más parecida a la tuya (no una elegida en secreto) */
+:root{
+  color-scheme: dark;
+  /* club */
+  --pano:#0f3b2e; --pano-hondo:#0a2a20; --marfil:#f3ead8; --laton:#c9a24a;
+  --tinta:#1b1407; --burdeos:#7a1f2b; --error-texto:#e7b9a0;
+  --etiqueta:#e4d6b8; --etiqueta-texto:#5a3d12;
+  /* cuaderno */
+  --papel:#f4efe6; --renglon:#dfe6ee; --margen:#e8a0a0; --tinta-azul:#1d3557;
+  --lapiz-rojo:#b3261e; --resaltador:#ffd166; --resaltador-texto:#5c4100; --grafito:#2b2b2b;
+  /* letras */
+  --f-titulo:'DM Serif Display',Georgia,serif;
+  --f-texto:'DM Sans',system-ui,sans-serif;
+  --f-cuaderno:'Special Elite','Courier New',monospace;
+  /* formas */
+  --r-tarjeta:14px; --r-boton:12px; --r-casilla:10px;
+  --linea:rgba(243,234,216,.22);
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--pano);color:var(--marfil);font:16px/1.5 var(--f-texto);overflow-x:clip}
+.wrap{max-width:520px;margin:0 auto;padding:4px max(14px,env(safe-area-inset-left,0px)) 10px}
+body.wide .wrap{max-width:980px}
+/* encabezado en una sola fila */
+.top{display:flex;align-items:center;gap:8px;min-height:48px}
+.back{display:inline-flex;align-items:center;min-height:44px;color:var(--laton);font:700 15px var(--f-texto);text-decoration:none;flex:none}
+.back:focus-visible{outline:3px solid var(--laton);outline-offset:2px;border-radius:6px}
+h1{flex:1;text-align:center;font:400 clamp(22px,6.4vw,30px)/1.05 var(--f-titulo);margin:0;white-space:nowrap}
+button{font:500 15px var(--f-texto);min-height:44px;padding:0 14px;border-radius:var(--r-boton);border:1px solid var(--linea);background:transparent;color:var(--marfil);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid var(--laton);outline-offset:2px}
+button:active{transform:translateY(1px)}
+.sec{border:1.5px solid var(--laton);color:var(--laton);font-weight:700}
+#rulesBtn{flex:none;padding:0 10px;font-size:14px}
+.skill{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;background:var(--burdeos);color:var(--marfil);border-radius:999px;padding:3px 10px}
+/* zona de juego: en el celular una columna; en pantalla ancha dos */
+.main{display:flex;flex-direction:column}
+.side{display:contents}
+.bar{order:1}.lv{order:2}.left{order:3}.pad{order:4}.acts{order:5}.msg{order:6}.wtip{display:none}
+.bar{display:flex;justify-content:space-between;align-items:center;font-size:15px;margin:2px 0 6px}
+.bar b{font-size:19px;font-variant-numeric:tabular-nums;color:var(--laton)}
+.bar strong{font-variant-numeric:tabular-nums}
+.lv{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-bottom:8px}
+.lv button{padding:0 2px;font-size:13.5px;line-height:1.1}
+.lv small{display:block;font-size:11px;opacity:.8}
+.lv button[aria-pressed=true]{background:var(--marfil);color:var(--tinta);border-color:var(--marfil);font-weight:700}
+.box{background:var(--pano-hondo);border-radius:var(--r-tarjeta);padding:10px;margin:0 auto;width:100%;container-type:inline-size}
+.grid{display:grid;gap:6px}
+.cell{position:relative;aspect-ratio:1;border-radius:var(--r-casilla);border:2px solid transparent;background:var(--marfil);color:var(--tinta);font:700 clamp(20px,12.5cqi,44px) var(--f-texto);display:flex;align-items:center;justify-content:center;padding:0;min-height:0}
+.n4 .cell{font-size:clamp(18px,9.5cqi,36px)}
+.cell.g{background:var(--etiqueta);color:var(--etiqueta-texto)}
+.cell.g::after{content:'';position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--etiqueta-texto)}
+.cell.e{background:var(--pano-hondo);border:2px dashed var(--laton)}
+.cell.sel{background:var(--laton);color:var(--tinta);border:3px solid var(--marfil)}
+.sum{display:flex;align-items:center;justify-content:center;font:700 15px var(--f-texto);border-radius:var(--r-casilla);color:var(--marfil);opacity:.7;font-variant-numeric:tabular-nums;border:2px solid transparent}
+.sum.col{height:26px}
+.sum.ok{background:var(--laton);color:var(--tinta);opacity:1;font-size:14px}
+.sum.ok::after,.diag span.ok::after{content:'✓';margin-left:1px}
+.sum.over{background:var(--burdeos);color:var(--marfil);opacity:1;border-color:var(--marfil)}
+.diag{display:flex;gap:6px;margin-top:6px}
+.diag span{flex:1;text-align:center;padding:2px;border-radius:var(--r-casilla);font-weight:700;font-size:15px;background:rgba(243,234,216,.08);border:2px solid transparent}
+.diag span.ok{background:var(--laton);color:var(--tinta)}
+.diag span.over{background:var(--burdeos);color:var(--marfil);border-color:var(--marfil)}
+.pad{display:grid;gap:6px;margin-top:8px}
+.pad button{font:700 22px var(--f-texto);min-height:46px;padding:0;background:var(--pano-hondo);border:1px solid var(--linea)}
+.pad button.used{opacity:.35;text-decoration:line-through}
+.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
+.acts button{padding:0 4px;font-size:14px}
+.msg{min-height:44px;margin:6px 0 0;font-size:14.5px;line-height:1.45;text-align:center}
+/* pantalla ancha o celular girado */
+body.wide .main{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:24px;align-items:start}
+body.wide .left{order:0}
+body.wide .side{display:flex;flex-direction:column;order:1}
+body.wide .wtip{order:7}
+body.wide .pad button{min-height:52px}
+body.wide.low .pad button{min-height:44px}
+body.wide .wtip{display:block;margin-top:10px;font-size:14px;opacity:.85}
+body.wide .wtip p{margin:0 0 6px}
+body.wide.low .wtip{display:none}
+/* ventanas: reglas, victoria y «¿Dejar esta partida?» */
+.win,.rules{position:fixed;inset:0;background:rgba(10,42,32,.82);display:none;align-items:center;justify-content:center;padding:20px}
+.win.on,.rules.on{display:flex}
+.card{background:var(--marfil);color:var(--tinta);border-radius:var(--r-tarjeta);padding:22px 20px;max-width:380px;width:100%;max-height:100%;overflow-y:auto}
+.win .card{text-align:center}
+.card h2{font:400 30px/1.05 var(--f-titulo);margin:8px 0 8px}
+.card p{margin:6px 0;font-size:15px}
+.card ul{margin:6px 0;padding-left:20px;font-size:15px}
+.card button{margin-top:14px;width:100%;background:var(--laton);color:var(--tinta);border:0;font-weight:700}
+.card button:focus-visible{outline-color:var(--tinta)}
+.card button.no{margin-top:8px;background:transparent;border:1.5px solid var(--tinta);color:var(--tinta)}
+/* Ficha de habilidad al terminar: solo datos reales de la partida */
+.ficha{margin:14px 0 0;padding:12px 14px;border:1.5px solid var(--etiqueta);border-radius:var(--r-casilla);text-align:left}
+.ficha .skill{margin:0 0 8px}
+.ficha ul{margin:0;padding-left:18px;font-size:15px}
+.ficha li{margin:0 0 3px}
+.logro{font-weight:700;margin:0 0 6px;font-size:15px}
+.logro::before{content:'✓ '}
+@media(prefers-reduced-motion:no-preference){.cell{transition:transform .12s}.cell.pop{transform:scale(1.08)}}
+/* 1.3.8 (10-12-2026, pedido de Daniel): letra más grande para leer cómodo en el celular.
+   Solo textos: instrucciones, ayudas, mensajes y fichas. Tablero y botones sin cambios. */
+.msg{font-size:15.5px;min-height:46px}
+.skill{font-size:12px}
+.card p,.card ul{font-size:17px;line-height:1.5}
+.card li{margin-bottom:4px}
+.ficha ul{font-size:16.5px}
+.logro{font-size:16.5px}
+body.wide .wtip{font-size:16px;opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <header class="top">
+    <a href="index.html" class="back">‹ Inicio</a>
+    <h1>Cuadrado mágico</h1>
+    <button id="rulesBtn" class="sec" aria-haspopup="dialog">? Reglas</button>
+  </header>
+  <div class="main">
+    <div class="left"><div class="box" id="box">
+      <div class="grid" id="grid"></div>
+      <div class="diag"><span id="d1">↘ 0</span><span id="d2">↙ 0</span></div>
+    </div></div>
+    <div class="side">
+      <div class="bar"><span>Cada línea suma <strong id="goal"></strong></span><span>Tiempo <b id="time">0:00</b></span></div>
+      <div class="lv" id="lv"></div>
+      <div class="pad" id="pad"></div>
+      <div class="acts">
+        <button id="undo">Deshacer</button>
+        <button id="del">Borrar</button>
+        <button id="hint">Pista</button>
+        <button id="new">Nuevo</button>
+      </div>
+      <p class="msg" id="msg" role="status"></p>
+      <div class="wtip" id="wtip"></div>
+    </div>
+  </div>
+</div>
+<div class="rules" id="rules" role="dialog" aria-modal="true" aria-labelledby="rtitle"><div class="card">
+  <span class="skill">Lógica · Cálculo mental</span>
+  <h2 id="rtitle">Cómo se juega</h2>
+  <div id="rtext"></div>
+  <button id="rclose">Entendido</button>
+</div></div>
+<div class="win" id="win"><div class="card">
+  <h2>¡Resuelto!</h2>
+  <p id="wtime"></p>
+  <p id="wbest"></p>
+  <div class="ficha">
+    <span class="skill">Usaste: Lógica · Cálculo mental</span>
+    <p class="logro" id="wlogro"></p>
+    <ul id="wficha"></ul>
+  </div>
+  <button id="again">Jugar otro</button>
+</div></div>
+<div class="win" id="confirma" role="dialog" aria-modal="true" aria-labelledby="confTit"><div class="card">
+  <h2 id="confTit">¿Dejar esta partida?</h2>
+  <p id="confTxt"></p>
+  <button id="confSi">Sí, empezar otra</button>
+  <button id="confNo" class="no">Seguir jugando</button>
+</div></div>
+<script>
+{
+const LS=[[2,7,6],[9,5,1],[4,3,8]];
+const B4=[
+ [[16,3,2,13],[5,10,11,8],[9,6,7,12],[4,15,14,1]],
+ [[1,15,14,4],[12,6,7,9],[8,10,11,5],[13,3,2,16]],
+ [[7,12,1,14],[2,13,8,11],[16,3,10,5],[9,6,15,4]]];
+const LV=[
+ {id:'facil',name:'Fácil',n:3,g:4},
+ {id:'medio',name:'Medio',n:3,g:2},
+ {id:'dificil',name:'Difícil',n:3,g:0},
+ {id:'experto',name:'Experto 4×4',n:4,g:6},
+ {id:'maestro',name:'Maestro 4×4',n:4,g:3}];
+const RULES_KEY='cm-reglas-vistas';
+const $=id=>document.getElementById(id);
+const rand=k=>Math.floor(Math.random()*k);
+const rot=m=>m[0].map((_,i)=>m.map(r=>r[i]).reverse());
+const flip=m=>m.map(r=>[...r].reverse());
+const fmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+let S=null,timer=null,rulesOpen=false;
+
+function makeSquare(n){
+  let m=n===3?LS:B4[rand(B4.length)];
+  for(let i=rand(4);i>0;i--)m=rot(m);
+  if(rand(2))m=flip(m);
+  if(rand(2))m=m.map(r=>r.map(x=>n*n+1-x));
+  return m.flat();
+}
+function newGame(lvId){
+  const L=LV.find(l=>l.id===lvId)||LV[0];
+  const n=L.n,sol=makeSquare(n);
+  const idx=[...Array(n*n).keys()].sort(()=>Math.random()-.5).slice(0,L.g);
+  const given=sol.map((_,i)=>idx.includes(i));
+  S={lv:L.id,n,sol,given,grid:sol.map((v,i)=>given[i]?v:0),sel:given.indexOf(false),hist:[],t:0,done:false,hints:0};
+  build();
+}
+
+/* ---- 1.3.3: guardar la partida en el teléfono (como el Sudoku 1.2.2) ---- */
+// localStorage es una "cajita" del navegador: lo que guardas ahí sigue al cerrar la página.
+const CLAVE='cm-partida';
+function saveGame(){
+  try{
+    if(!S||S.done)localStorage.removeItem(CLAVE);
+    else localStorage.setItem(CLAVE,JSON.stringify(S));
+  }catch(e){}
+}
+function loadGame(){
+  try{
+    const d=JSON.parse(localStorage.getItem(CLAVE)||'null');
+    const L=d&&LV.find(l=>l.id===d.lv);
+    if(L&&!d.done&&d.n===L.n&&Array.isArray(d.grid)&&Array.isArray(d.sol)&&Array.isArray(d.given)&&
+       d.grid.length===d.n*d.n&&d.sol.length===d.n*d.n&&d.given.length===d.n*d.n){
+      // solo se retoma si ya jugaste algo (la partida «de muestra» sin tocar no cuenta)
+      if(Array.isArray(d.hist)&&d.hist.length)return d;
+    }
+  }catch(e){}
+  return null;
+}
+// Hay avance si ya hiciste al menos una jugada y no has terminado
+const hasProgress=()=>S&&!S.done&&S.hist.length>0;
+
+/* ---- 1.3.3: preguntar antes de borrar el avance ---- */
+let pending=null;   // el nivel que se quería empezar mientras esperamos la respuesta
+const confirmOpen=()=>$('confirma').classList.contains('on');
+function askNew(lvId){
+  if(!hasProgress()){newGame(lvId);return}
+  pending=lvId;
+  const L=LV.find(l=>l.id===lvId);
+  $('confTxt').textContent=`Si empiezas un ${L.name} nuevo, se pierde el avance del tablero actual.`;
+  $('confirma').classList.add('on');$('confNo').focus();
+}
+function closeConfirm(){$('confirma').classList.remove('on');pending=null}
+
+function target(){const n=S.n;return n*(n*n+1)/2}
+function rulesHTML(){
+  const n=S.n;
+  return `<p>Ubica los números del 1 al ${n*n} sin repetir: cada fila, columna y diagonal debe sumar <b>${target()}</b>.</p>
+  <ul><li>Toca una casilla y luego un número.</li>
+  <li>Si eliges un número ya usado, se mueve a la nueva casilla.</li>
+  <li>Los totales se ponen dorados con ✓ cuando dan la suma exacta, y en burdeos cuando se pasan.</li>
+  <li>Las casillas con un punto son pistas fijas.</li>
+  <li>Fácil, Medio y Difícil son de 3×3 (suma 15); Experto y Maestro, de 4×4 (suma 34).</li>
+  <li>Puede haber más de una solución: cualquiera que cumpla todas las sumas gana. La Pista sigue la que se parece más a la tuya.</li>
+  <li>Tu partida se guarda sola en este teléfono: si cierras la página, sigues donde quedaste.</li></ul>`;
+}
+function build(){
+  const n=S.n;
+  $('goal').textContent=target();
+  $('lv').innerHTML=LV.map(l=>{const [a,b]=l.name.split(' ');return `<button data-lv="${l.id}" aria-pressed="${l.id===S.lv}" aria-label="${l.name}">${a}${b?`<small>${b}</small>`:''}</button>`}).join('');
+  const g=$('grid');
+  g.className='grid n'+n;
+  g.style.gridTemplateColumns=`repeat(${n},minmax(0,1fr)) 36px`;
+  let h='';
+  for(let r=0;r<n;r++){
+    for(let c=0;c<n;c++)h+=`<button class="cell" id="c${r*n+c}" data-i="${r*n+c}" aria-label="Fila ${r+1}, columna ${c+1}"></button>`;
+    h+=`<div class="sum" id="r${r}"></div>`;
+  }
+  for(let c=0;c<n;c++)h+=`<div class="sum col" id="k${c}"></div>`;
+  h+='<div></div>';
+  g.innerHTML=h;
+  $('pad').innerHTML=[...Array(n*n)].map((_,i)=>`<button data-v="${i+1}">${i+1}</button>`).join('');
+  $('rtext').innerHTML=rulesHTML();
+  $('wtip').innerHTML=rulesHTML();
+  $('win').classList.remove('on');
+  $('msg').textContent='';
+  update();startTimer();layout();
+}
+/* Acomoda teclado y tablero al tamaño de la pantalla (se repite al girar el celular) */
+function layout(){
+  if(!S)return;
+  const W=innerWidth,H=innerHeight,n=S.n;
+  const wide=W>=700&&W>H;
+  document.body.classList.toggle('wide',wide);
+  document.body.classList.toggle('low',wide&&H<560);
+  const pad=$('pad'),box=$('box');
+  let cols;
+  if(wide&&H>=560)cols=n;
+  else{
+    const avail=pad.clientWidth,opts=n===3?[9,5,3]:[8,6,4];
+    cols=opts.find(c=>(avail-(c-1)*6)/c>=44)||opts[opts.length-1];
+  }
+  pad.style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`;
+  box.style.maxWidth='';
+  const minW=n*44+n*6+36+20;
+  for(let k=0;k<2;k++){
+    const ref=wide?box:$('wrap');
+    const extra=wide?10:0;
+    const over=Math.ceil(ref.getBoundingClientRect().bottom+scrollY+extra-H);
+    if(over<=0)break;
+    const cur=box.getBoundingClientRect().width;
+    box.style.maxWidth=Math.max(minW,cur-over)+'px';
+  }
+}
+let lt=0;
+addEventListener('resize',()=>{cancelAnimationFrame(lt);lt=requestAnimationFrame(layout)});
+function cls(el,sum,full){
+  el.classList.toggle('ok',sum===target()&&full);
+  el.classList.toggle('over',sum>target()||(full&&sum!==target()));
+}
+function update(){
+  const n=S.n,G=S.grid;
+  G.forEach((v,i)=>{
+    const el=$('c'+i);
+    el.textContent=v||'';
+    el.className='cell'+(S.given[i]?' g':'')+(v?'':' e')+(i===S.sel?' sel':'');
+  });
+  for(let r=0;r<n;r++){const row=G.slice(r*n,r*n+n);const s=row.reduce((a,b)=>a+b,0);const el=$('r'+r);el.textContent=s;cls(el,s,row.every(x=>x))}
+  for(let c=0;c<n;c++){const col=[...Array(n)].map((_,r)=>G[r*n+c]);const s=col.reduce((a,b)=>a+b,0);const el=$('k'+c);el.textContent=s;cls(el,s,col.every(x=>x))}
+  const d1=[...Array(n)].map((_,i)=>G[i*n+i]),d2=[...Array(n)].map((_,i)=>G[i*n+n-1-i]);
+  const s1=d1.reduce((a,b)=>a+b,0),s2=d2.reduce((a,b)=>a+b,0);
+  $('d1').textContent='↘ '+s1;$('d2').textContent='↙ '+s2;
+  cls($('d1'),s1,d1.every(x=>x));cls($('d2'),s2,d2.every(x=>x));
+  document.querySelectorAll('#pad button').forEach(b=>b.classList.toggle('used',G.includes(+b.dataset.v)));
+  $('time').textContent=fmt(S.t);
+  saveGame();
+}
+function solved(){
+  const n=S.n,G=S.grid,T=target();
+  if(G.some(v=>!v)||new Set(G).size!==n*n)return false;
+  const lines=[];
+  for(let r=0;r<n;r++)lines.push(G.slice(r*n,r*n+n));
+  for(let c=0;c<n;c++)lines.push([...Array(n)].map((_,r)=>G[r*n+c]));
+  lines.push([...Array(n)].map((_,i)=>G[i*n+i]),[...Array(n)].map((_,i)=>G[i*n+n-1-i]));
+  return lines.every(l=>l.reduce((a,b)=>a+b,0)===T);
+}
+function place(i,v){
+  if(S.done||i<0||S.given[i])return;
+  const prev=S.grid.slice();
+  const j=S.grid.indexOf(v);
+  if(j>=0&&S.given[j]){$('msg').textContent=`El ${v} es una pista fija y no se puede mover.`;return}
+  if(j>=0)S.grid[j]=0;
+  S.grid[i]=v;S.hist.push(prev);$('msg').textContent='';
+  S.jugadas=(S.jugadas||0)+1;   // contador: cuántas veces pusiste un número
+  const el=$('c'+i);el.classList.add('pop');setTimeout(()=>el.classList.remove('pop'),130);
+  const nx=S.grid.findIndex((x,k)=>!x&&!S.given[k]);
+  if(nx>=0)S.sel=nx;
+  update();check();
+}
+function check(){
+  if(!solved()){
+    if(S.grid.every(v=>v))$('msg').textContent=`Todo lleno, pero alguna línea no suma ${target()}. Revisa las marcadas en burdeos.`;
+    return;
+  }
+  S.done=true;stopTimer();saveGame();
+  let best=null,nuevo=false;
+  try{
+    const k='cm-best-'+S.lv,raw=localStorage.getItem(k);
+    best=raw===null||raw===''||isNaN(+raw)?null:+raw;
+    if(!S.hints&&(best===null||S.t<best)){nuevo=best!==null;localStorage.setItem(k,S.t);best=S.t}
+  }catch(e){}
+  $('wtime').textContent=`Tiempo: ${fmt(S.t)}`;
+  // Ficha: solo lo que de verdad pasó en esta partida
+  const pl=(n,uno,varios)=>n===1?uno:varios;
+  const tuyos=S.n*S.n-S.given.filter(Boolean).length;   // casillas que llenaste tú (sin pistas)
+  const j=S.jugadas||0,des=S.deshizo||0,cambios=Math.max(0,j-tuyos);
+  const L=LV.find(l=>l.id===S.lv);
+  $('wlogro').textContent=nuevo?`¡Nuevo récord en ${L.name}: ${fmt(S.t)}!`
+    :!S.hints&&!cambios&&tuyos?'Sin pistas y sin cambios: calculaste antes de poner.'
+    :!S.hints?'Lo resolviste sin pistas.'
+    :`Cuadrado completo: todas las líneas suman ${target()}.`;
+  $('wficha').innerHTML=[
+    tuyos?`Colocaste ${tuyos} ${pl(tuyos,'número','números')} tú mismo.`:'Todos los números los puso la Pista.',
+    !tuyos?'':cambios?`Cambiaste números ${cambios} ${pl(cambios,'vez','veces')} mientras probabas sumas.`:'Cada número fue a su lugar a la primera.',
+    des?`Deshiciste ${des} ${pl(des,'vez','veces')}.`:'No deshiciste nada.',
+    S.hints?`Usaste ${S.hints} ${pl(S.hints,'pista','pistas')}.`:'Sin pistas.'
+  ].filter(Boolean).map(t=>`<li>${t}</li>`).join('');
+  $('wbest').textContent=best!==null?`Tu mejor marca sin pistas en este nivel: ${fmt(best)}`:'Resuélvelo sin pistas para registrar tu mejor marca.';
+  setTimeout(()=>$('win').classList.add('on'),350);
+}
+
+/* ---- 1.3.7: Pista que respeta tu camino ----
+   Un cuadrado mágico puede tener varias soluciones (el Difícil 3×3 tiene 8: el mismo cuadrado
+   girado o en espejo). Antes la Pista solo conocía la que el juego eligió en secreto y "corregía"
+   números tuyos que estaban bien. Ahora busca todas las soluciones que respetan las casillas fijas
+   y sigue la que más se parece a lo que llevas. */
+function solutions(n,fixed){
+  const N=n*n,T=n*(N+1)/2,L=[];
+  for(let r=0;r<n;r++)L.push([...Array(n)].map((_,c)=>r*n+c));
+  for(let c=0;c<n;c++)L.push([...Array(n)].map((_,r)=>r*n+c));
+  L.push([...Array(n)].map((_,i)=>i*n+i),[...Array(n)].map((_,i)=>i*n+n-1-i));
+  // se prueban números solo en estas casillas; las demás quedan obligadas por las sumas
+  const order=n===3?[0,1,3,4]:[0,1,2,4,8,6,5,10];
+  const g=new Array(N).fill(0),out=[];
+  function prop(used,set){
+    // si a una línea le falta una sola casilla, ese número es la meta menos lo que ya suma
+    let ch=true;
+    while(ch){ch=false;
+      for(const l of L){
+        let s=0,miss=-1,k=0;
+        for(const i of l){if(g[i])s+=g[i];else{miss=i;k++}}
+        if(k===0){if(s!==T)return -1;continue}
+        if(s>=T)return -1;
+        if(k===1){const v=T-s;if(v>N||(used>>v)&1||(fixed[miss]&&fixed[miss]!==v))return -1;g[miss]=v;used|=1<<v;set.push(miss);ch=true}
+      }
+    }
+    return used;
+  }
+  function rec(k,used){
+    if(k===order.length){if(g.every(v=>v))out.push(g.slice());return}
+    const i=order[k];
+    if(g[i]){rec(k+1,used);return}
+    for(let v=1;v<=N;v++){
+      if((used>>v)&1||(fixed[i]&&fixed[i]!==v))continue;
+      g[i]=v;const set=[];
+      const u=prop(used|1<<v,set);
+      if(u>=0)rec(k+1,u);
+      for(const j of set)g[j]=0;g[i]=0;
+    }
+  }
+  rec(0,0);return out;
+}
+function hint(){
+  if(S.done)return;
+  const G=S.grid,fixed=G.map((v,i)=>S.given[i]?v:0);
+  const mine=G.map((v,i)=>i).filter(i=>!S.given[i]&&G[i]);
+  let sols=solutions(S.n,fixed);
+  if(!sols.length)sols=[S.sol];
+  // la solución que coincide con más números tuyos (si empatan, una al azar)
+  let best=-1,pick=[];
+  for(const s of sols){
+    const a=mine.filter(i=>G[i]===s[i]).length;
+    if(a>best){best=a;pick=[s]}else if(a===best)pick.push(s);
+  }
+  const sol=pick[rand(pick.length)];
+  const bad=mine.filter(i=>G[i]!==sol[i]);
+  const empty=G.map((v,i)=>i).filter(i=>!S.given[i]&&!G[i]);
+  const list=bad.length?bad:empty;
+  if(!list.length)return;
+  const i=list[rand(list.length)],v=sol[i];
+  S.hints++;
+  // para que Deshacer también suelte la casilla fija que puso la Pista
+  (S.hintUndo=S.hintUndo||{})[S.hist.length]=S.given.slice();
+  S.hist.push(G.slice());
+  const j=G.indexOf(v);if(j>=0)G[j]=0;
+  G[i]=v;S.given[i]=true;
+  if(S.sel===i)S.sel=G.findIndex((x,k)=>!x&&!S.given[k]);
+  $('msg').textContent=bad.length?`Pista: aquí va el ${v}; corregí la casilla marcada.`:`Pista: el ${v} va en la casilla marcada; tus números se mantienen.`;
+  update();check();
+}
+function undo(){
+  if(!S.hist.length||S.done)return;
+  const k=S.hist.length-1;
+  if(S.hintUndo&&S.hintUndo[k]){S.given=S.hintUndo[k];delete S.hintUndo[k]}
+  S.grid=S.hist.pop();S.deshizo=(S.deshizo||0)+1;update();
+}
+
+function startTimer(){stopTimer();timer=setInterval(()=>{if(!S.done&&!rulesOpen&&!confirmOpen()&&!document.hidden){S.t++;$('time').textContent=fmt(S.t);if(S.t%10===0)saveGame()}},1000)}
+function stopTimer(){if(timer)clearInterval(timer);timer=null}
+// al salir de la página o pasar a otra app, guardamos al tiro
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveGame()});
+addEventListener('pagehide',saveGame);
+function openRules(){rulesOpen=true;$('rules').classList.add('on');$('rclose').focus({preventScroll:true});$('rules').querySelector('.card').scrollTop=0}
+function closeRules(){
+  if(!rulesOpen)return;
+  rulesOpen=false;$('rules').classList.remove('on');
+  try{localStorage.setItem(RULES_KEY,'1')}catch(e){}
+  $('rulesBtn').focus();
+}
+
+$('rules').addEventListener('click',e=>{if(e.target===$('rules'))closeRules()});
+// tocar fuera de la tarjeta de «¿Dejar esta partida?» = seguir jugando
+$('confirma').addEventListener('click',e=>{if(e.target===$('confirma'))closeConfirm()});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.id==='rulesBtn'){openRules();return}
+  if(b.id==='rclose'){closeRules();return}
+  if(b.id==='confSi'){const lv=pending;closeConfirm();if(lv)newGame(lv);return}
+  if(b.id==='confNo'){closeConfirm();return}
+  if(b.dataset.lv){askNew(b.dataset.lv);return}
+  if(b.dataset.i!==undefined){const i=+b.dataset.i;if(!S.given[i]){S.sel=i;update()}return}
+  if(b.dataset.v){place(S.sel,+b.dataset.v);return}
+  switch(b.id){
+    case 'undo':undo();break;
+    case 'del':if(S.sel>=0&&!S.given[S.sel]&&S.grid[S.sel]&&!S.done){S.hist.push(S.grid.slice());S.grid[S.sel]=0;update()}break;
+    case 'hint':hint();break;
+    case 'new':askNew(S.lv);break;
+    case 'again':newGame(S.lv);break;
+  }
+});
+document.addEventListener('keydown',e=>{
+  if(rulesOpen){if(e.key==='Escape')closeRules();return}
+  if(confirmOpen()){if(e.key==='Escape')closeConfirm();return}
+  if(!S||S.done)return;
+  if(/^[1-9]$/.test(e.key)&&+e.key<=S.n*S.n)place(S.sel,+e.key);
+  if(e.key==='Backspace'||e.key==='Delete')$('del').click();
+});
+
+function start(data){
+  const saved=loadGame();
+  if(data&&data.grid&&data.sol){S=data;build()}
+  else if(saved){S=saved;build();$('msg').textContent='Seguimos tu partida guardada.'}
+  else{
+    newGame('facil');
+    const free=S.grid.map((v,i)=>i).filter(i=>!S.given[i]);
+    const i=free[0];S.grid[i]=S.sol[i];S.jugadas=1;S.sel=free[1];S.t=37;update();
+  }
+  let seen=false;try{seen=!!localStorage.getItem(RULES_KEY)}catch(e){}
+  if(!seen&&!document.body.classList.contains('wide'))openRules();
+}
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>

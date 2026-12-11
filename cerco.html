@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cerco</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;500;700&family=Special+Elite&family=Noto+Sans+Symbols+2&display=swap">
+<style>
+/* VOICE "El club y el cuaderno" (guía de estilo v1.1): puzle de lógica, sereno y concentrado
+   IDEA una hoja de papel con puntos sobre el paño verde; el jugador dibuja la línea en tinta azul
+   PICTURE tablero de puntos grande; la línea que estás por trazar se ve transparente antes de confirmarla
+   COLOUR verde paño, papel, tinta azul para tus líneas, lápiz rojo para las ✕, latón para el punto elegido, burdeos para errores
+   TYPE DM Serif Display para el título + DM Sans para números y texto
+   LAYOUT celular: una columna (tablero, mensajes, acciones). Computador: tablero a la izquierda, controles a la derecha */
+:root{
+  color-scheme: dark;
+  /* club */
+  --pano:#0f3b2e; --pano-hondo:#0a2a20; --marfil:#f3ead8; --laton:#c9a24a;
+  --tinta:#1b1407; --burdeos:#7a1f2b; --error-texto:#e7b9a0;
+  --etiqueta:#e4d6b8; --etiqueta-texto:#5a3d12;
+  /* cuaderno */
+  --papel:#f4efe6; --renglon:#dfe6ee; --margen:#e8a0a0; --tinta-azul:#1d3557;
+  --lapiz-rojo:#b3261e; --resaltador:#ffd166; --resaltador-texto:#5c4100; --grafito:#2b2b2b;
+  /* letras */
+  --f-titulo:'DM Serif Display',Georgia,serif;
+  --f-texto:'DM Sans',system-ui,sans-serif;
+  --f-cuaderno:'Special Elite','Courier New',monospace;
+  /* formas */
+  --r-tarjeta:14px; --r-boton:12px; --r-casilla:10px;
+  --linea:rgba(243,234,216,.22);
+  /* ancho del tablero: casi todo el ancho del celular, máximo 520 px */
+  --W:min(calc(100vw - 8px),520px);
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;-webkit-tap-highlight-color:transparent;background:var(--pano);color:var(--marfil);font:16px/1.5 var(--f-texto);overflow-x:clip}
+.wrap{max-width:540px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-left,0px)) 28px}
+.back{display:inline-flex;align-items:center;min-height:44px;color:var(--laton);font:700 15px var(--f-texto);text-decoration:none}
+.back:focus-visible{outline:3px solid var(--laton);outline-offset:2px;border-radius:6px}
+.skill{display:inline-block;margin:2px 0 6px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;background:var(--etiqueta);color:var(--etiqueta-texto);border-radius:999px;padding:3px 10px}
+h1{font:400 32px/1.05 var(--f-titulo);margin:0 0 6px}
+.rule{margin:0 0 12px;font-size:15px;opacity:.92}
+button{font:500 15px var(--f-texto);min-height:44px;padding:0 12px;border-radius:var(--r-boton);border:1px solid var(--linea);background:transparent;color:var(--marfil);cursor:pointer}
+button:focus-visible{outline:3px solid var(--laton);outline-offset:2px}
+button:active{transform:translateY(1px)}
+
+/* Niveles + cronómetro en una sola fila */
+.top{display:flex;align-items:center;gap:6px;margin-bottom:10px}
+.lv{display:flex;gap:6px;flex:1}
+.lv button{flex:1 1 0;padding:0 4px;display:flex;align-items:center;justify-content:center;gap:4px}
+.lv button[aria-pressed=true]{background:var(--marfil);color:var(--tinta);border-color:var(--marfil);font-weight:700}
+.lv button[aria-pressed=true]::before{content:'✓ '}
+.lv button.cerrado{opacity:.6;border-style:dashed}
+.lv button svg{width:13px;height:13px;flex:none}
+.time{flex:none;text-align:right;font-size:12px;line-height:1.15;min-width:70px}
+.time b{display:block;font-size:20px;font-variant-numeric:tabular-nums;color:var(--laton)}
+
+/* Tablero: un dibujo SVG que ocupa casi todo el ancho */
+.board{width:var(--W);margin-left:calc((100% - var(--W))/2);border-radius:var(--r-casilla);overflow:hidden;background:var(--papel);position:relative}
+.board svg{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+.board svg:focus{outline:none}
+.board svg:focus-visible{outline:3px solid var(--laton);outline-offset:-3px}
+.espera{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(244,239,230,.85);color:var(--grafito);font:500 16px var(--f-texto)}
+.espera.on{display:flex}
+
+.msg{min-height:24px;margin:10px 0 0;font-size:15px;text-align:center}
+.msg.mal{color:var(--error-texto)}
+.msg.mal::before{content:'✕ ';font-weight:700}
+
+/* Acciones */
+.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.acts button{padding:0 4px;font-size:14px;border:1.5px solid var(--laton);color:var(--laton);font-weight:700}
+#modoX{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+#modoX small{font-size:11px;font-weight:500}
+#modoX[aria-pressed=true]{background:var(--papel);color:var(--lapiz-rojo);border-color:var(--papel)}
+
+.tip{margin-top:16px;font-size:14px;opacity:.88}
+.tip p{margin:0 0 6px}
+
+/* Ventana de victoria con la ficha de habilidad */
+.win{position:fixed;inset:0;background:rgba(10,42,32,.82);display:none;align-items:center;justify-content:center;padding:20px;z-index:5}
+.win.on{display:flex}
+.card{background:var(--marfil);color:var(--tinta);border-radius:var(--r-tarjeta);padding:24px 22px;max-width:360px;width:100%;text-align:center}
+.card h2{font:400 32px/1.05 var(--f-titulo);margin:0 0 8px}
+.card p{margin:4px 0}
+.ficha{margin:14px 0 0;padding:12px 14px;border:1.5px solid var(--etiqueta);border-radius:var(--r-casilla);text-align:left}
+.ficha .skill{margin:0 0 6px}
+.ficha ul{margin:0;padding-left:18px;font-size:15px}
+.abre{font-weight:700;color:var(--burdeos)}
+.card button{margin-top:16px;width:100%;background:var(--laton);color:var(--tinta);border:0;font-weight:700}
+.card button:focus-visible{outline-color:var(--tinta)}
+/* 1.3.3: botón secundario de la ventana «¿Dejar esta partida?» */
+.card button.sec{margin-top:8px;background:transparent;border:1.5px solid var(--tinta);color:var(--tinta)}
+/* Guía de Medio y Difícil: misma tarjeta marfil, texto alineado a la izquierda */
+.guia .card{text-align:left;max-width:420px;max-height:calc(100vh - 40px);overflow-y:auto}
+.guia .card h2{font-size:28px}
+.guia ol{margin:10px 0 0;padding-left:20px;font-size:15px}
+.guia li{margin-bottom:8px}
+.guia .nota{font-size:14px;color:var(--etiqueta-texto);margin-top:10px}
+#guiaVer{display:none;width:100%;margin-top:8px;border:1.5px solid var(--laton);color:var(--laton);font-weight:700}
+#guiaVer.on{display:block}
+
+/* Computador: tablero a la izquierda y controles a la derecha */
+@media(min-width:900px){
+  :root{--W:520px}
+  .wrap{max-width:980px;padding-top:20px}
+  .juego{display:grid;grid-template-columns:520px minmax(0,1fr);gap:36px;align-items:start}
+  .board{margin-left:0}
+  .acts{margin-top:0;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .acts button{min-height:54px}
+}
+/* 1.3.8 (10-12-2026, pedido de Daniel): letra más grande para leer cómodo en el celular.
+   Solo textos: instrucciones, ayudas, mensajes y fichas. Tablero y botones sin cambios. */
+.rule{font-size:17px;line-height:1.5;opacity:1}
+.tip{font-size:16.5px;opacity:1}
+.msg{font-size:16px}
+.skill{font-size:12px}
+.time{font-size:13px}
+.card p{font-size:17px}
+.ficha ul{font-size:16.5px}
+.guia ol{font-size:17px;line-height:1.5}
+.guia .nota{font-size:16px}
+.card{max-height:calc(100dvh - 40px);overflow-y:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a href="index.html" class="back">‹ Inicio</a>
+  <div><span class="skill">Lógica · Visión de conjunto</span></div>
+  <h1>Cerco</h1>
+  <p class="rule">Une los puntos para formar <b>una sola línea cerrada</b>, sin cruces ni ramas. Cada número dice cuántos de los 4 lados de su cuadrito son parte de la línea.</p>
+
+  <div class="juego">
+    <div>
+      <div class="top">
+        <div class="lv" id="lv"></div>
+        <div class="time">Tiempo<b id="time">0:00</b><span id="record">Récord —</span></div>
+      </div>
+      <div class="board" id="board">
+        <svg id="svg" tabindex="0" role="application" aria-label="Tablero de puntos. Usa las flechas para moverte y Enter para elegir o unir puntos."></svg>
+        <div class="espera" id="espera">Preparando tablero…</div>
+      </div>
+      <p class="msg" id="msg" role="status"></p>
+    </div>
+    <div>
+      <div class="acts">
+        <button id="modoX" aria-pressed="false"><span>Modo ✕</span><small id="modoXEstado">no</small></button>
+        <button id="undo">Deshacer</button>
+        <button id="hint">Pista</button>
+        <button id="new">Nuevo</button>
+      </div>
+      <button id="guiaVer">Cómo pensar este nivel</button>
+      <div class="tip">
+        <p><b>Cómo se juega:</b> toca un punto (queda en latón) y después apoya el dedo en otro punto de la misma fila o columna. Verás la línea transparente; al soltar, queda fija. Puedes seguir uniendo desde ahí.</p>
+        <p><b>¿Te arrepentiste?</b> Antes de soltar, vuelve con el dedo al punto de partida o sácalo del tablero. Para soltar el punto elegido, tócalo de nuevo. Si unes dos puntos que ya tienen línea, la línea se borra.</p>
+        <p><b>Modo ✕:</b> con el mismo gesto marcas los lados donde <i>no</i> va línea. Descartar también es avanzar.</p>
+        <p><b>Pista:</b> en Fácil te dice qué lado va y por qué. En Medio y Difícil te da la respuesta directa (la explicación está en «Cómo pensar este nivel»). Las pistas no cuentan para el récord.</p>
+        <p><b>Tu partida se guarda sola</b> en este teléfono: si cierras la página, sigues donde quedaste.</p>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="win" id="win"><div class="card">
+  <h2>¡Cerrado!</h2>
+  <p id="wtime"></p>
+  <p id="wbest"></p>
+  <div class="ficha">
+    <span class="skill">Usaste: Lógica · Visión de conjunto</span>
+    <ul id="wficha"></ul>
+  </div>
+  <p class="abre" id="wabre"></p>
+  <button id="again">Jugar otro</button>
+</div></div>
+<div class="win guia" id="guia" role="dialog" aria-modal="true" aria-labelledby="guiaTitulo"><div class="card">
+  <h2 id="guiaTitulo"></h2>
+  <ol id="guiaLista"></ol>
+  <p class="nota">En este nivel, <b>Pista</b> te da la respuesta directa, sin explicación. Puedes volver a leer esto con el botón «Cómo pensar este nivel».</p>
+  <button id="guiaOk">Entendido</button>
+</div></div>
+<div class="win" id="confirma" role="dialog" aria-modal="true" aria-labelledby="confTit"><div class="card">
+  <h2 id="confTit">¿Dejar esta partida?</h2>
+  <p id="confTxt"></p>
+  <button id="confSi">Sí, empezar otra</button>
+  <button id="confNo" class="sec">Seguir jugando</button>
+</div></div>
+<script>
+{
+/*MOTOR-INICIO*/
+/* ============ 1. EL MOTOR: el tablero, las reglas y cómo crear puzles de solución única ============ */
+
+// Un tablero de N×N cuadritos tiene (N+1)×(N+1) puntos.
+// Cada "lado" une dos puntos vecinos. Les damos un número a todos:
+// primero los horizontales (fila por fila) y después los verticales.
+function geometria(N){
+  const P=N+1;                 // puntos por fila
+  const H=P*N;                 // cuántos lados horizontales hay
+  const E=H+N*P;               // total de lados
+  const puntosDeLado=[], cuadrosDeLado=[], ladosDeCuadro=[], ladosDePunto=[];
+  for(let d=0;d<P*P;d++)ladosDePunto.push([]);
+  for(let x=0;x<E;x++)cuadrosDeLado.push([]);
+  for(let r=0;r<P;r++)for(let c=0;c<N;c++)puntosDeLado[r*N+c]=[r*P+c,r*P+c+1];          // horizontal
+  for(let r=0;r<N;r++)for(let c=0;c<P;c++)puntosDeLado[H+r*P+c]=[r*P+c,(r+1)*P+c];      // vertical
+  for(let x=0;x<E;x++)for(const d of puntosDeLado[x])ladosDePunto[d].push(x);
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    const k=r*N+c, lados=[r*N+c,(r+1)*N+c,H+r*P+c,H+r*P+c+1];   // arriba, abajo, izquierda, derecha
+    ladosDeCuadro[k]=lados;
+    for(const x of lados)cuadrosDeLado[x].push(k);
+  }
+  return {N,P,H,E,puntosDeLado,cuadrosDeLado,ladosDeCuadro,ladosDePunto};
+}
+const azar=k=>Math.floor(Math.random()*k);
+function barajar(a){for(let i=a.length-1;i>0;i--){const j=azar(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+// El lado que une dos puntos vecinos (o -1 si no son vecinos)
+function ladoEntre(G,a,b){const x=G.ladosDePunto[a].find(x=>G.puntosDeLado[x].includes(b));return x===undefined?-1:x}
+
+// --- 1a. Dibujar un circuito al azar ---
+// Idea: pintamos una "mancha" de cuadritos que crece de a uno. El borde de la mancha es la línea.
+// Para que el borde sea UNA sola línea sin cruces, la mancha no puede tener hoyos
+// ni tocarse consigo misma solo por una esquina.
+function formaValida(G,dentro){
+  const N=G.N, en=(r,c)=>r>=0&&c>=0&&r<N&&c<N&&dentro[r*N+c];
+  // 1) sin "pellizcos": dos cuadritos que se tocan solo por la esquina harían que la línea se cruce
+  for(let r=0;r<=N;r++)for(let c=0;c<=N;c++){
+    const a=en(r-1,c-1),b=en(r-1,c),cc=en(r,c-1),d=en(r,c);
+    if(a===d&&b===cc&&a!==b)return false;
+  }
+  // 2) sin hoyos: todos los cuadritos de afuera deben poder llegar al borde del tablero
+  const visto=new Uint8Array(N*N), cola=[];
+  for(let k=0;k<N*N;k++){const r=Math.floor(k/N),c=k%N;if(!dentro[k]&&(r===0||c===0||r===N-1||c===N-1)){visto[k]=1;cola.push(k)}}
+  while(cola.length){
+    const k=cola.pop(),r=Math.floor(k/N),c=k%N;
+    for(const [rr,cc] of [[r-1,c],[r+1,c],[r,c-1],[r,c+1]]){
+      if(rr<0||cc<0||rr>=N||cc>=N)continue;
+      const j=rr*N+cc;if(!dentro[j]&&!visto[j]){visto[j]=1;cola.push(j)}
+    }
+  }
+  for(let k=0;k<N*N;k++)if(!dentro[k]&&!visto[k])return false;
+  return true;
+}
+function crearCircuito(G){
+  const N=G.N;
+  for(;;){
+    const dentro=Array(N*N).fill(false);
+    const meta=Math.round(N*N*(0.42+Math.random()*0.16));   // la mancha cubre entre 42% y 58%
+    dentro[azar(N*N)]=true;let n=1,fallos=0;
+    while(n<meta&&fallos<300){
+      // candidatos: cuadritos de afuera que tocan la mancha
+      const vecinosDentro=k=>{const r=Math.floor(k/N),c=k%N;let v=0;
+        for(const [rr,cc] of [[r-1,c],[r+1,c],[r,c-1],[r,c+1]])if(rr>=0&&cc>=0&&rr<N&&cc<N&&dentro[rr*N+cc])v++;return v};
+      const cand=[...Array(N*N).keys()].filter(k=>!dentro[k]&&vecinosDentro(k)>0);
+      if(!cand.length)break;
+      // preferimos los que tocan un solo cuadrito: así la mancha crece en brazos y la línea es más retorcida
+      const finos=cand.filter(k=>vecinosDentro(k)===1);
+      const k=(finos.length&&Math.random()<0.7)?finos[azar(finos.length)]:cand[azar(cand.length)];
+      dentro[k]=true;
+      if(formaValida(G,dentro))n++;else{dentro[k]=false;fallos++}
+    }
+    if(n<meta*0.8)continue;
+    // un lado es parte de la línea si separa un cuadrito de adentro de uno de afuera
+    const sol=Array(G.E).fill(0);
+    for(let x=0;x<G.E;x++){
+      const cs=G.cuadrosDeLado[x];
+      const a=cs[0]!==undefined&&dentro[cs[0]], b=cs[1]!==undefined&&dentro[cs[1]];
+      if(a!==b)sol[x]=1;
+    }
+    return sol;
+  }
+}
+
+// --- 1b. Recorrer la línea ---
+// Un "tramo" es un pedazo de línea con dos puntas. Un "circuito" es un pedazo ya cerrado.
+function recorrer(G,e){
+  const visto=new Uint8Array(G.E), tramos=[];
+  const lineas=d=>G.ladosDePunto[d].filter(x=>e[x]===1);
+  const seguir=(desde,lado)=>{      // camina por la línea hasta que se acaba o se repite
+    let actual=desde,largo=0;
+    for(;;){
+      visto[lado]=1;largo++;
+      const [a,b]=G.puntosDeLado[lado];actual=a===actual?b:a;
+      const sig=lineas(actual).find(x=>x!==lado&&!visto[x]);
+      if(sig===undefined)return {fin:actual,largo};
+      lado=sig;
+    }
+  };
+  for(let d=0;d<G.P*G.P;d++){
+    const l=lineas(d);
+    if(l.length!==1||visto[l[0]])continue;      // empezamos solo desde las puntas
+    const {fin,largo}=seguir(d,l[0]);
+    tramos.push({a:d,b:fin,largo});
+  }
+  let circuitos=0,total=0;
+  for(let x=0;x<G.E;x++)if(e[x]===1){total++;if(!visto[x]){circuitos++;seguir(G.puntosDeLado[x][0],x)}}
+  return {tramos,circuitos,total};
+}
+function cuenta(e,lista){let si=0;const libres=[];for(const x of lista){if(e[x]===1)si++;else if(e[x]<0)libres.push(x)}return {si,libres}}
+
+// --- 1c. Las reglas ---
+// "e" es el tablero que estamos razonando: 1 = línea, 0 = ✕ (no va), -1 = todavía no se sabe.
+// paso() busca UNA deducción segura y la devuelve con su motivo (así la pista puede explicarla).
+// Si encuentra una contradicción devuelve {malo:true}. Si no encuentra nada, devuelve null.
+function paso(G,num,e){
+  const N=G.N;
+  // Regla de los números
+  for(let k=0;k<N*N;k++){
+    const n=num[k];if(n<0)continue;
+    const {si,libres}=cuenta(e,G.ladosDeCuadro[k]);
+    if(si>n||si+libres.length<n)return {malo:true};
+    if(libres.length&&si===n)return {pone:libres.map(x=>[x,0]),cuadro:k,n,tipo:n===0?'cero':'lleno'};
+    if(libres.length&&si+libres.length===n)return {pone:libres.map(x=>[x,1]),cuadro:k,n,tipo:'justo'};
+  }
+  // Regla de los puntos: por cada punto la línea pasa (2 lados) o no pasa (0 lados)
+  for(let d=0;d<G.P*G.P;d++){
+    const {si,libres}=cuenta(e,G.ladosDePunto[d]);
+    if(si>2||(si===1&&!libres.length))return {malo:true};
+    if(si===2&&libres.length)return {pone:libres.map(x=>[x,0]),punto:d,tipo:'pasa'};
+    if(si===1&&libres.length===1)return {pone:[[libres[0],1]],punto:d,tipo:'sigue'};
+    if(si===0&&libres.length===1)return {pone:[[libres[0],0]],punto:d,tipo:'callejon'};
+  }
+  // Regla de la línea única: no se puede cerrar un circuito chico
+  const t=recorrer(G,e);
+  if(t.circuitos){
+    if(t.circuitos>1||t.tramos.length)return {malo:true};
+    for(let k=0;k<N*N;k++)if(num[k]>=0&&cuenta(e,G.ladosDeCuadro[k]).si!==num[k])return {malo:true};
+    const resto=[];for(let x=0;x<G.E;x++)if(e[x]<0)resto.push(x);
+    return resto.length?{pone:resto.map(x=>[x,0]),tipo:'cerrado'}:null;
+  }
+  for(const {a,b,largo} of t.tramos){
+    const x=ladoEntre(G,a,b);
+    if(x<0||e[x]>=0)continue;
+    // ¿cerrar aquí terminaría el puzle? Solo si este tramo es TODA la línea y se cumplen todos los números
+    let termina=largo===t.total;
+    if(termina){
+      e[x]=1;
+      for(let k=0;k<N*N;k++)if(num[k]>=0&&cuenta(e,G.ladosDeCuadro[k]).si!==num[k]){termina=false;break}
+      e[x]=-1;
+    }
+    if(!termina)return {pone:[[x,0]],puntos:[a,b],tipo:'circuito'};
+  }
+  return null;
+}
+// Aplica reglas una tras otra hasta que no salga nada nuevo. Devuelve false si hubo contradicción.
+function propagar(G,num,e){
+  for(;;){
+    const s=paso(G,num,e);
+    if(!s)return true;
+    if(s.malo)return false;
+    for(const [x,v] of s.pone)e[x]=v;
+  }
+}
+// ¿Las líneas de "e" son una solución completa y correcta?
+function esSolucion(G,num,e){
+  for(let d=0;d<G.P*G.P;d++){const s=cuenta(e,G.ladosDePunto[d]).si;if(s!==0&&s!==2)return false}
+  for(let k=0;k<G.N*G.N;k++)if(num[k]>=0&&cuenta(e,G.ladosDeCuadro[k]).si!==num[k])return false;
+  const t=recorrer(G,e);
+  return t.circuitos===1&&!t.tramos.length;
+}
+// Elige el próximo lado para "probar" cuando las reglas no alcanzan: de preferencia, una punta de la línea
+function elegirLado(G,e){
+  for(let d=0;d<G.P*G.P;d++){const {si,libres}=cuenta(e,G.ladosDePunto[d]);if(si===1&&libres.length)return libres[0]}
+  return e.indexOf(-1);
+}
+// Cuenta soluciones (se detiene en el "límite": con 2 ya sabemos que no es única).
+// "tope" limita cuántas pruebas hace: si se pasa, responde "límite" (no sabemos si es única,
+// así que el generador deja ese número puesto; es lo seguro).
+function contarSoluciones(G,num,limite=2,tope=1500){
+  let n=0,pruebas=0;
+  (function buscar(e){
+    if(++pruebas>tope)n=limite;
+    if(n>=limite||!propagar(G,num,e))return;
+    const x=elegirLado(G,e);
+    if(x<0){if(esSolucion(G,num,e))n++;return}
+    for(const v of [1,0]){const f=e.slice();f[x]=v;buscar(f);if(n>=limite)return}
+  })(new Int8Array(G.E).fill(-1));
+  return n;
+}
+// ¿Se resuelve SOLO con las reglas, sin tener que probar? (eso lo hace "básico")
+function resolverBasico(G,num){
+  const e=new Int8Array(G.E).fill(-1);
+  return propagar(G,num,e)&&!e.includes(-1)&&esSolucion(G,num,e);
+}
+
+const NIVELES=[
+  {id:'facil',  nombre:'Fácil',  N:5,minimo:.5, basico:true},   // 5×5, deja al menos la mitad de los números
+  {id:'medio',  nombre:'Medio',  N:7,minimo:.3, basico:true},   // 7×7, menos números, solo reglas
+  {id:'dificil',nombre:'Difícil',N:8,minimo:0,  basico:false}]; // 8×8, lo mínimo y exige pensar más allá
+
+function generarUno(nivel){
+  const G=geometria(nivel.N), sol=crearCircuito(G);
+  // al principio TODOS los cuadritos muestran su número
+  const num=G.ladosDeCuadro.map(l=>l.reduce((s,x)=>s+sol[x],0));
+  if(nivel.basico&&!resolverBasico(G,num))return null;
+  const minimo=Math.round(nivel.N*nivel.N*nivel.minimo);
+  let quedan=num.length;
+  // vamos quitando números al azar; si el puzle deja de tener solución única (o de salir con reglas), lo devolvemos
+  for(const k of barajar([...num.keys()])){
+    if(quedan<=minimo)break;
+    const v=num[k];num[k]=-1;
+    const ok=nivel.basico?resolverBasico(G,num):contarSoluciones(G,num)===1;
+    if(ok)quedan--;else num[k]=v;
+  }
+  return {N:nivel.N,sol,num};
+}
+function generar(nivel){
+  let p=null;
+  for(let i=0;i<20;i++){
+    const q=generarUno(nivel);
+    if(!q)continue;
+    p=q;
+    // Difícil: buscamos uno que NO salga solo con las reglas básicas (hasta 6 intentos)
+    if(nivel.basico||i>=5||!resolverBasico(geometria(q.N),q.num))break;
+  }
+  return p;
+}
+/*MOTOR-FIN*/
+
+/* ============ 2. EL ESTADO: todo lo que hay que recordar de la partida ============ */
+const $=id=>document.getElementById(id);
+const fmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+const LINEA=1, EQUIS=2;           // en la partida: 0 = vacío, 1 = línea, 2 = ✕
+let S=null, G=null, timer=null;
+let toque=null;                   // el dedo que está apoyado en el tablero (si hay uno)
+let resaltaTimer=null;
+
+const guardado=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
+const dificilAbierto=()=>guardado('cerco-dificil-abierto')==='1';
+
+function nuevaPartida(lvId){
+  const nivel=NIVELES.find(n=>n.id===lvId)||NIVELES[0];
+  pararReloj();
+  $('espera').classList.add('on');
+  if(S)S.generando=true;
+  // setTimeout deja que la pantalla muestre "Preparando tablero…" antes de ponerse a calcular
+  setTimeout(()=>{
+    const p=generar(nivel);
+    S={lv:nivel.id,N:p.N,sol:p.sol,num:p.num,e:Array(p.sol.length).fill(0),
+       sel:-1,cursor:-1,fantasma:-1,modoX:false,hist:[],t:0,done:false,
+       pistas:0,deshacer:0,resalta:null,generando:false};
+    G=geometria(S.N);
+    $('espera').classList.remove('on');
+    construir();
+    guardarPartida();
+  },30);
+}
+
+/* ---- 1.3.3: guardar la partida en el teléfono (como el Sudoku 1.2.2) ---- */
+// localStorage es una "cajita" del navegador: lo que guardas ahí sigue al cerrar la página.
+const CLAVE='cerco-partida';
+function guardarPartida(){
+  try{
+    if(!S||S.done)localStorage.removeItem(CLAVE);
+    else if(!S.generando)localStorage.setItem(CLAVE,JSON.stringify(S,(k,v)=>k==='resalta'?null:v));
+  }catch(e){}
+}
+function cargarPartida(){
+  try{
+    const d=JSON.parse(localStorage.getItem(CLAVE)||'null');
+    if(!d||d.done||!NIVELES.some(n=>n.id===d.lv&&n.N===d.N))return null;
+    const E=geometria(d.N).E;
+    if(!Array.isArray(d.sol)||d.sol.length!==E||!Array.isArray(d.e)||d.e.length!==E||!Array.isArray(d.num)||d.num.length!==d.N*d.N)return null;
+    // lo que no tiene sentido guardar vuelve a su valor inicial
+    Object.assign(d,{sel:-1,cursor:-1,fantasma:-1,resalta:null,generando:false});
+    if(!Array.isArray(d.hist))d.hist=[];
+    return d;
+  }catch(e){}
+  return null;
+}
+// Hay avance si ya hiciste al menos una jugada y no has terminado
+const hayAvance=()=>S&&!S.done&&!S.generando&&S.hist.length>0;
+
+/* ---- 1.3.3: preguntar antes de borrar el avance ---- */
+let pendiente=null;   // el nivel que se quería empezar mientras esperamos la respuesta
+const confirmaAbierta=()=>$('confirma').classList.contains('on');
+function pedirNueva(lvId){
+  if(!hayAvance()){nuevaPartida(lvId);return}
+  pendiente=lvId;
+  const N=NIVELES.find(n=>n.id===lvId);
+  $('confTxt').textContent=`Si empiezas un ${N.nombre} nuevo, se pierde el avance del tablero actual.`;
+  $('confirma').classList.add('on');$('confNo').focus();
+}
+function cerrarConfirma(){$('confirma').classList.remove('on');pendiente=null}
+
+/* Guías: lo que conviene saber ANTES de jugar Medio y Difícil */
+const GUIAS={
+  medio:{titulo:'Cómo pensar el nivel Medio',pasos:[
+    '<b>Empieza por los 0 y las esquinas del tablero.</b> Un 3 en una esquina lleva línea en los 2 lados de la esquina. Un 1 en una esquina lleva ✕ en esos 2 lados.',
+    '<b>Un 3 al lado de un 0:</b> el lado que comparten es ✕, así que los otros 3 lados del 3 llevan línea.',
+    '<b>Cada punto tiene 0 o 2 líneas.</b> Si la línea llega a un punto con una sola salida libre, sigue por ahí. Si un punto ya tiene 2, sus otros lados van con ✕.',
+    '<b>Marca ✕ siempre que puedas.</b> Cada descarte deja menos caminos y la línea aparece sola.',
+    '<b>Nunca cierres un circuito chico</b> si todavía quedan números sin cumplir: tiene que ser una sola línea.']},
+  dificil:{titulo:'Cómo pensar el nivel Difícil',pasos:[
+    '<b>Todo lo del nivel Medio sigue valiendo.</b> Úsalo primero hasta que no salga nada más.',
+    '<b>Dos 3 vecinos</b> (lado a lado): el lado que comparten lleva línea, y también los dos lados de afuera que son paralelos a ese.',
+    '<b>Mira las puntas.</b> Cada pedazo de línea tiene 2 puntas que al final deben unirse con otro pedazo. Pregúntate hacia dónde puede crecer cada punta.',
+    '<b>Prueba mental</b> (aquí la vas a necesitar): elige un lado e imagina que lleva línea. Sigue las reglas en tu cabeza. Si algo se rompe (un número imposible, un punto con 3 líneas, un circuito chico), ese lado va con ✕. Es como calcular una variante en ajedrez.',
+    '<b>Cuando dudes, no adivines:</b> usa ✕ y Deshacer para probar, y fíjate en qué paso se rompió.']}
+};
+function mostrarGuia(){
+  const g=GUIAS[S.lv];if(!g)return;
+  $('guiaTitulo').textContent=g.titulo;
+  $('guiaLista').innerHTML=g.pasos.map(t=>`<li>${t}</li>`).join('');
+  $('guia').classList.add('on');$('guiaOk').focus({preventScroll:true});$('guia').querySelector('.card').scrollTop=0;
+}
+function cerrarGuia(){
+  $('guia').classList.remove('on');
+  guardado('cerco-guia-'+S.lv,'1');                 // ya la viste: no vuelve a salir sola
+  $('svg').focus({preventScroll:true});
+}
+const guiaAbierta=()=>$('guia').classList.contains('on');
+
+/* ============ 3. LA PANTALLA: dibujar el tablero según el estado ============ */
+// Medidas internas del dibujo: cada cuadrito mide 100 unidades; el SVG se estira al ancho de la pantalla.
+const U=100, M=40;                       // M = margen alrededor de los puntos
+const px=c=>M+c*U;
+function construir(){
+  const abierto=dificilAbierto();
+  $('lv').innerHTML=NIVELES.map(n=>{
+    const cerrado=n.id==='dificil'&&!abierto;
+    const candado=cerrado?'<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="8" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>':'';
+    return `<button data-lv="${n.id}" aria-pressed="${n.id===S.lv}" class="${cerrado?'cerrado':''}" ${cerrado?'aria-label="Difícil, bloqueado"':''}>${candado}${n.nombre}</button>`;
+  }).join('');
+  const tam=S.N*U+2*M;
+  $('svg').setAttribute('viewBox',`0 0 ${tam} ${tam}`);
+  // en tableros chicos no hace falta ocupar todo el ancho
+  $('board').style.maxWidth=S.N===5?'440px':'';
+  $('win').classList.remove('on');
+  const mejor=+guardado('cerco-mejor-'+S.lv)||0;
+  $('record').textContent='Récord '+(mejor?fmt(mejor):'—');
+  decir('');
+  $('guiaVer').classList.toggle('on',!!GUIAS[S.lv]);
+  pintar();iniciarReloj();
+  // la primera vez que abres Medio o Difícil, aparece su guía
+  if(GUIAS[S.lv]&&!guardado('cerco-guia-'+S.lv))mostrarGuia();
+}
+
+const filaP=d=>Math.floor(d/G.P), colP=d=>d%G.P;
+const alineados=(a,b)=>a>=0&&b>=0&&a!==b&&(filaP(a)===filaP(b)||colP(a)===colP(b));
+// Todos los lados que hay entre dos puntos de la misma fila o columna
+function ladosEntre(a,b){
+  const res=[];
+  let r=filaP(a),c=colP(a);const r2=filaP(b),c2=colP(b);
+  const dr=Math.sign(r2-r),dc=Math.sign(c2-c);
+  while(r!==r2||c!==c2){
+    const d=r*G.P+c,sig=(r+dr)*G.P+(c+dc);
+    res.push(ladoEntre(G,d,sig));r+=dr;c+=dc;
+  }
+  return res;
+}
+const lineasDe=lista=>lista.filter(x=>S.e[x]===LINEA).length;
+const libresDe=lista=>lista.filter(x=>S.e[x]===0).length;
+
+// Revisa errores visibles: números con líneas de más (o que ya no pueden cumplirse) y puntos con 3 o más líneas
+function revisarErrores(){
+  const cuadrosMal=new Set(),puntosMal=new Set();let texto='';
+  for(let k=0;k<S.N*S.N;k++){
+    const n=S.num[k];if(n<0)continue;
+    const l=G.ladosDeCuadro[k],si=lineasDe(l);
+    if(si>n){cuadrosMal.add(k);if(!texto)texto=`El ${n} de ${lugar(k)} tiene más líneas de las que pide.`}
+    else if(si+libresDe(l)<n){cuadrosMal.add(k);if(!texto)texto=`El ${n} de ${lugar(k)} ya no puede llegar a ${n}: revisa sus ✕.`}
+  }
+  for(let d=0;d<G.P*G.P;d++)if(lineasDe(G.ladosDePunto[d])>2){puntosMal.add(d);if(!texto)texto='Un punto tiene 3 o más líneas: la línea no puede tener ramas.'}
+  return {cuadrosMal,puntosMal,texto};
+}
+const lugar=k=>`fila ${Math.floor(k/S.N)+1}, columna ${k%S.N+1}`;
+
+function pintar(){
+  if(!S||!G)return;
+  const N=S.N,{cuadrosMal,puntosMal,texto}=revisarErrores();
+  const R=S.resalta||{};
+  let h='';
+  // resaltador de la pista (debajo de todo)
+  for(const k of R.cuadros||[])h+=`<rect x="${px(k%N)+6}" y="${px(Math.floor(k/N))+6}" width="${U-12}" height="${U-12}" rx="10" fill="var(--resaltador)"/>`;
+  for(const x of R.lados||[]){const [a,b]=G.puntosDeLado[x];h+=`<line x1="${px(colP(a))}" y1="${px(filaP(a))}" x2="${px(colP(b))}" y2="${px(filaP(b))}" stroke="var(--resaltador)" stroke-width="34" stroke-linecap="round"/>`}
+  for(const d of R.puntos||[])h+=`<circle cx="${px(colP(d))}" cy="${px(filaP(d))}" r="26" fill="var(--resaltador)"/>`;
+  // números
+  for(let k=0;k<N*N;k++){
+    const n=S.num[k];if(n<0)continue;
+    const cx=px(k%N)+U/2,cy=px(Math.floor(k/N))+U/2;
+    const si=lineasDe(G.ladosDeCuadro[k]);
+    if(cuadrosMal.has(k)){
+      h+=`<rect x="${cx-34}" y="${cy-34}" width="68" height="68" rx="10" fill="var(--burdeos)" stroke="var(--marfil)" stroke-width="4"/>`;
+      h+=`<text x="${cx}" y="${cy+19}" text-anchor="middle" font-size="54" font-weight="700" fill="var(--marfil)">${n}</text>`;
+    }else if(si===n&&(n>0||!libresDe(G.ladosDeCuadro[k]))){
+      // número cumplido: se atenúa y lleva un ✓ chico (un 0 recién cuando sus 4 lados tienen ✕)
+      h+=`<text x="${cx}" y="${cy+19}" text-anchor="middle" font-size="54" font-weight="700" fill="var(--grafito)" opacity=".35">${n}</text>`;
+      h+=`<text x="${cx+30}" y="${cy-14}" text-anchor="middle" font-size="22" font-weight="700" fill="var(--grafito)" opacity=".55">✓</text>`;
+    }else h+=`<text x="${cx}" y="${cy+19}" text-anchor="middle" font-size="54" font-weight="700" fill="var(--tinta)">${n}</text>`;
+  }
+  // líneas y ✕ del jugador
+  for(let x=0;x<G.E;x++){
+    if(!S.e[x])continue;
+    const [a,b]=G.puntosDeLado[x],x1=px(colP(a)),y1=px(filaP(a)),x2=px(colP(b)),y2=px(filaP(b));
+    if(S.e[x]===LINEA)h+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--tinta-azul)" stroke-width="13" stroke-linecap="round"/>`;
+    else h+=equis((x1+x2)/2,(y1+y2)/2,1);
+  }
+  // vista previa: la línea transparente desde el punto elegido hasta donde está el dedo
+  if(S.sel>=0&&S.fantasma>=0&&alineados(S.sel,S.fantasma)){
+    const lados=ladosEntre(S.sel,S.fantasma),a=S.sel,b=S.fantasma;
+    const valor=S.modoX?EQUIS:LINEA,borra=lados.every(x=>S.e[x]===valor);
+    if(S.modoX)for(const x of lados){const [p,q]=G.puntosDeLado[x];h+=equis((px(colP(p))+px(colP(q)))/2,(px(filaP(p))+px(filaP(q)))/2,.4)}
+    else h+=`<line x1="${px(colP(a))}" y1="${px(filaP(a))}" x2="${px(colP(b))}" y2="${px(filaP(b))}" stroke="${borra?'var(--lapiz-rojo)':'var(--tinta-azul)'}" stroke-width="13" stroke-linecap="round" opacity=".38" ${borra?'stroke-dasharray="14 18"':''}/>`;
+  }
+  // puntos
+  for(let d=0;d<G.P*G.P;d++){
+    const cx=px(colP(d)),cy=px(filaP(d));
+    if(puntosMal.has(d))h+=`<circle cx="${cx}" cy="${cy}" r="19" fill="none" stroke="var(--lapiz-rojo)" stroke-width="6"/>`;
+    if(S.sel>=0&&d!==S.sel&&alineados(S.sel,d))h+=`<circle cx="${cx}" cy="${cy}" r="14" fill="none" stroke="var(--tinta-azul)" stroke-width="3" opacity=".3"/>`;
+    if(d===S.sel)h+=`<circle cx="${cx}" cy="${cy}" r="18" fill="var(--laton)" stroke="var(--tinta)" stroke-width="4"/>`;
+    h+=`<circle cx="${cx}" cy="${cy}" r="${d===S.sel?6:7.5}" fill="var(--grafito)"/>`;
+    if(d===S.cursor)h+=`<circle cx="${cx}" cy="${cy}" r="25" fill="none" stroke="var(--tinta)" stroke-width="3" stroke-dasharray="6 6"/>`;
+  }
+  $('svg').innerHTML=h;
+  $('modoX').setAttribute('aria-pressed',S.modoX);
+  $('modoXEstado').textContent=S.modoX?'sí, marcando ✕':'no';
+  $('time').textContent=fmt(S.t);
+  if(texto)decir(texto,true);
+  else if($('msg').classList.contains('mal'))decir('');
+  if(!texto&&!S.done)avisoCircuitos();
+}
+function equis(x,y,op){const s=12;return `<g stroke="var(--lapiz-rojo)" stroke-width="5" stroke-linecap="round" opacity="${op}"><line x1="${x-s}" y1="${y-s}" x2="${x+s}" y2="${y+s}"/><line x1="${x-s}" y1="${y+s}" x2="${x+s}" y2="${y-s}"/></g>`}
+// Si todos los números se cumplen pero hay varios circuitos, lo avisamos (es el error típico de este puzle)
+function avisoCircuitos(){
+  const e=S.e.map(v=>v===LINEA?1:0);
+  if(!e.some(v=>v))return;
+  for(let k=0;k<S.N*S.N;k++)if(S.num[k]>=0&&cuenta(e,G.ladosDeCuadro[k]).si!==S.num[k])return;
+  const t=recorrer(G,e);
+  if(t.circuitos>1&&!t.tramos.length)decir(`Todos los números se cumplen, pero hay ${t.circuitos} circuitos: tiene que ser una sola línea.`,true);
+}
+function decir(t,mal=false){$('msg').textContent=t;$('msg').classList.toggle('mal',mal)}
+
+/* ============ 4. LAS JUGADAS ============ */
+// Antes de cada cambio guardamos una "foto" de los lados: así Deshacer puede volver atrás.
+function guardarFoto(){S.hist.push(S.e.slice());if(S.hist.length>300)S.hist.shift()}
+
+// Une dos puntos alineados: pone línea (o ✕) en todos los lados del medio.
+// Si ya estaban todos así, los borra.
+function unir(a,b){
+  const lados=ladosEntre(a,b),valor=S.modoX?EQUIS:LINEA;
+  guardarFoto();
+  const borra=lados.every(x=>S.e[x]===valor);
+  for(const x of lados)S.e[x]=borra?0:valor;
+  decir('');
+  guardarPartida();
+}
+// Qué pasa al "tocar" un punto (con el dedo, el mouse o el teclado)
+function tocarPunto(d){
+  if(S.sel<0){S.sel=d;return}
+  if(d===S.sel){S.sel=-1;return}                    // tocar el mismo punto lo suelta
+  if(alineados(S.sel,d)){unir(S.sel,d);S.sel=d;pintar();revisarFin();return}
+  S.sel=d;decir('Solo se une en horizontal o vertical. Ahora partes desde este punto.');
+}
+function deshacer(){
+  if(S.done||!S.hist.length)return;
+  S.e=S.hist.pop();S.deshacer++;decir('');pintar();guardarPartida();
+}
+function revisarFin(){
+  if(S.done||S.e.some((v,x)=>(v===LINEA)!==(S.sol[x]===1)))return;
+  S.done=true;pararReloj();S.sel=-1;S.fantasma=-1;pintar();guardarPartida();
+  // récord: solo cuenta sin pistas
+  const k='cerco-mejor-'+S.lv,antes=+guardado(k)||0;
+  let txt;
+  if(S.pistas)txt='Con pistas no cuenta para el récord'+(antes?` (tu récord: ${fmt(antes)}).`:'.');
+  else if(!antes){guardado(k,S.t);txt=`Primera marca en este nivel: ${fmt(S.t)}.`}
+  else if(S.t<antes){guardado(k,S.t);txt=`¡Nuevo récord! Bajaste ${antes-S.t} s.`}
+  else if(S.t===antes)txt='¡Igualaste tu récord!';
+  else txt=`Te faltaron ${S.t-antes} s para tu récord (${fmt(antes)}).`;
+  // abrir el nivel Difícil al resolver uno Medio
+  let abre='';
+  if(S.lv==='medio'&&!dificilAbierto()){guardado('cerco-dificil-abierto','1');abre='Se abrió el nivel Difícil.'}
+  const xs=S.e.filter(v=>v===EQUIS).length;
+  $('wtime').textContent=`Tiempo: ${fmt(S.t)}`;
+  $('wbest').textContent=txt;
+  $('wficha').innerHTML=[
+    xs?`Descartaste ${xs} lado${xs>1?'s':''} con ✕.`:'No usaste ✕: lo resolviste solo con líneas.',
+    S.deshacer?`Deshiciste ${S.deshacer} ${S.deshacer>1?'veces':'vez'} (cuánto probaste en vez de deducir).`:'No deshiciste nada.',
+    S.pistas?`Usaste ${S.pistas} pista${S.pistas>1?'s':''}.`:'Sin pistas.'
+  ].map(t=>`<li>${t}</li>`).join('');
+  $('wabre').textContent=abre;
+  const mejor=+guardado(k)||0;$('record').textContent='Récord '+(mejor?fmt(mejor):'—');
+  setTimeout(()=>{$('win').classList.add('on');$('again').focus()},400);
+}
+
+/* ============ 5. LA PISTA: qué lado va y POR QUÉ ============ */
+function explicar(s){
+  const n=s.n,lin=n===1?'línea':'líneas';
+  switch(s.tipo){
+    case 'cero':return `El 0 de ${lugar(s.cuadro)} no lleva ninguna línea alrededor: sus lados van con ✕.`;
+    case 'lleno':return `El ${n} de ${lugar(s.cuadro)} ya tiene sus ${n} ${lin}: los lados que le quedan van con ✕.`;
+    case 'justo':return `El ${n} de ${lugar(s.cuadro)} necesita ${n} ${lin} y solo le quedan esos lados libres: todos llevan línea.`;
+    case 'pasa':return 'La línea ya entra y sale por el punto marcado: no puede tener ramas, así que sus otros lados van con ✕.';
+    case 'sigue':return 'La línea llega al punto marcado y tiene una sola salida libre: por ahí tiene que seguir.';
+    case 'callejon':return 'El punto marcado tiene un solo lado libre: si la línea entrara, no podría salir. Va ✕.';
+    case 'circuito':return 'Si unes los dos puntos marcados, la línea se cerraría en un circuito chico y quedarían números sin cumplir. Va ✕.';
+    case 'cerrado':return 'La línea ya está cerrada y cumple todos los números: el resto va con ✕.';
+  }
+  return '';
+}
+function pista(){
+  if(!S||S.done||S.generando)return;
+  let pone=[],razon='',resalta={};
+  // 1º: ¿hay algún error tuyo? (una línea que no va o una ✕ donde sí va línea)
+  const malo=S.e.findIndex((v,x)=>(v===LINEA&&!S.sol[x])||(v===EQUIS&&S.sol[x]));
+  if(malo>=0){
+    const v=S.sol[malo]?LINEA:EQUIS;pone=[[malo,v]];
+    razon=v===EQUIS?'El lado marcado tenía una línea que no va en la solución: lo cambié por ✕.':'El lado marcado tenía una ✕, pero ahí sí va línea.';
+  }else{
+    const e=Int8Array.from(S.e,v=>v===LINEA?1:v===EQUIS?0:-1);
+    // 2º: una regla directa
+    const s=paso(G,S.num,e);
+    if(s&&!s.malo){
+      pone=s.pone.map(([x,v])=>[x,v?LINEA:EQUIS]);razon=explicar(s);
+      resalta={cuadros:s.cuadro!==undefined?[s.cuadro]:[],puntos:s.punto!==undefined?[s.punto]:(s.puntos||[])};
+    }else{
+      // 3º: "prueba mental": suponemos algo y vemos si se rompe
+      const orden=[...Array(G.E).keys()].filter(x=>e[x]<0);
+      orden.sort((a,b)=>cercania(e,b)-cercania(e,a));
+      busca:for(const x of orden)for(const v of [1,0]){
+        const f=e.slice();f[x]=v;
+        if(!propagar(G,S.num,f)){
+          pone=[[x,v?EQUIS:LINEA]];
+          razon=v?'Prueba mental: si el lado marcado llevara línea, siguiendo las reglas pronto un número o un punto quedaría imposible. Por eso va ✕.'
+                 :'Prueba mental: si el lado marcado NO llevara línea, siguiendo las reglas pronto un número o un punto quedaría imposible. Por eso lleva línea.';
+          break busca;
+        }
+      }
+      // 4º: si nada sirve, mostramos un lado de la solución
+      if(!pone.length){
+        const x=orden.find(x=>S.sol[x]);
+        if(x===undefined)return;
+        pone=[[x,LINEA]];razon='Este lado es parte de la línea.';
+      }
+    }
+  }
+  // en Medio y Difícil la pista es directa: solo dice qué puso (la explicación está en la guía)
+  if(S.lv!=='facil'){
+    const lin=pone.filter(p=>p[1]===LINEA).length,eq=pone.length-lin;
+    if(malo>=0)razon='corregí el lado marcado.';
+    else if(!eq)razon=lin===1?'va línea en el lado marcado.':`van líneas en los ${lin} lados marcados.`;
+    else if(!lin)razon=eq===1?'va ✕ en el lado marcado.':`van ✕ en los ${eq} lados marcados.`;
+    else razon=`${lin} línea${lin>1?'s':''} y ${eq} ✕ en los lados marcados.`;
+    resalta={};
+  }
+  guardarFoto();S.pistas++;
+  for(const [x,v] of pone)S.e[x]=v;
+  resalta.lados=pone.map(p=>p[0]);
+  S.resalta=resalta;clearTimeout(resaltaTimer);
+  resaltaTimer=setTimeout(()=>{if(S){S.resalta=null;pintar()}},1800);
+  pintar();decir('Pista: '+razon);
+  guardarPartida();
+  revisarFin();
+}
+// cuántas líneas hay cerca de un lado (para que la "prueba mental" empiece por donde hay más información)
+function cercania(e,x){let c=0;for(const d of G.puntosDeLado[x])for(const y of G.ladosDePunto[d])if(e[y]===1)c+=2;for(const k of G.cuadrosDeLado[x])if(S.num[k]>=0)c++;return c}
+
+function iniciarReloj(){pararReloj();timer=setInterval(()=>{if(S&&!S.done&&!S.generando&&!document.hidden&&!guiaAbierta()&&!confirmaAbierta()){S.t++;$('time').textContent=fmt(S.t);if(S.t%10===0)guardarPartida()}},1000)}
+function pararReloj(){if(timer)clearInterval(timer);timer=null}
+// al salir de la página o pasar a otra app, guardamos al tiro
+document.addEventListener('visibilitychange',()=>{if(document.hidden)guardarPartida()});
+addEventListener('pagehide',guardarPartida);
+
+/* ============ 6. ESCUCHAR AL JUGADOR: dedo, mouse y teclado ============ */
+// Convierte la posición del dedo en el punto más cercano (como un imán). -1 si está fuera del tablero.
+function puntoEn(ev){
+  const r=$('svg').getBoundingClientRect(),tam=S.N*U+2*M;
+  const x=(ev.clientX-r.left)/r.width*tam,y=(ev.clientY-r.top)/r.height*tam;
+  if(x<0||y<0||x>tam||y>tam)return -1;
+  const c=Math.min(S.N,Math.max(0,Math.round((x-M)/U))),f=Math.min(S.N,Math.max(0,Math.round((y-M)/U)));
+  return f*G.P+c;
+}
+const svg=$('svg');
+svg.addEventListener('pointerdown',ev=>{
+  if(!S||S.done||S.generando)return;
+  const d=puntoEn(ev);if(d<0)return;
+  ev.preventDefault();
+  try{svg.setPointerCapture(ev.pointerId)}catch(e){}
+  S.cursor=-1;
+  if(S.sel<0){S.sel=d;toque={nuevo:true,apoyo:d,actual:d}}    // primer punto
+  else toque={nuevo:false,apoyo:d,actual:d};                   // ya había un punto elegido
+  S.fantasma=d;decir('');pintar();
+});
+svg.addEventListener('pointermove',ev=>{
+  if(!S||S.done||S.generando)return;
+  if(!toque&&!(ev.pointerType==='mouse'&&S.sel>=0))return;     // con mouse, la vista previa sigue al puntero
+  const d=puntoEn(ev);
+  if(toque)toque.actual=d;
+  if(d!==S.fantasma){S.fantasma=d;pintar()}
+});
+svg.addEventListener('pointerup',ev=>{
+  if(!toque||!S)return;
+  const {nuevo,apoyo,actual}=toque;toque=null;S.fantasma=-1;
+  if(actual<0){pintar();return}                                  // soltó fuera del tablero: no pasa nada
+  if(actual===S.sel){
+    if(!nuevo&&apoyo===S.sel)S.sel=-1;                           // tocó el mismo punto: lo suelta
+    pintar();return;                                             // o volvió al punto de partida: cancela
+  }
+  tocarPunto(actual);pintar();
+});
+svg.addEventListener('pointercancel',()=>{toque=null;if(S){S.fantasma=-1;pintar()}});
+svg.addEventListener('pointerleave',ev=>{if(!toque&&S&&ev.pointerType==='mouse'&&S.fantasma>=0){S.fantasma=-1;pintar()}});
+svg.addEventListener('contextmenu',ev=>ev.preventDefault());
+
+// Teclado (computador): flechas mueven el cursor, Enter o Espacio = tocar, X = modo ✕
+svg.addEventListener('keydown',ev=>{
+  if(!S||S.done||S.generando||confirmaAbierta())return;
+  const mov={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[ev.key];
+  if(mov){
+    if(S.cursor<0)S.cursor=S.sel>=0?S.sel:0;
+    const f=Math.min(S.N,Math.max(0,filaP(S.cursor)+mov[0])),c=Math.min(S.N,Math.max(0,colP(S.cursor)+mov[1]));
+    S.cursor=f*G.P+c;S.fantasma=S.cursor;pintar();ev.preventDefault();return;
+  }
+  if((ev.key==='Enter'||ev.key===' ')&&S.cursor>=0){tocarPunto(S.cursor);S.fantasma=S.cursor;pintar();ev.preventDefault()}
+});
+document.addEventListener('keydown',ev=>{
+  if(S&&guiaAbierta()){if(ev.key==='Escape')cerrarGuia();return}
+  if(confirmaAbierta()){if(ev.key==='Escape')cerrarConfirma();return}
+  if(!S||S.done||S.generando)return;
+  if(ev.key==='x'||ev.key==='X'){S.modoX=!S.modoX;pintar();return}
+  if((ev.ctrlKey||ev.metaKey)&&ev.key==='z'){deshacer();ev.preventDefault()}
+  if(ev.key==='Escape'){S.sel=-1;S.fantasma=-1;pintar()}
+});
+
+document.addEventListener('click',ev=>{
+  // tocar fuera de la tarjeta de «¿Dejar esta partida?» = seguir jugando
+  if(ev.target.id==='confirma'){cerrarConfirma();return}
+  const b=ev.target.closest('button');if(!b||!S)return;
+  if(b.dataset.lv){
+    if(b.dataset.lv==='dificil'&&!dificilAbierto()){decir('Difícil se abre cuando resuelvas un tablero Medio.');return}
+    pedirNueva(b.dataset.lv);return;
+  }
+  if(S.generando)return;
+  switch(b.id){
+    case 'guiaOk':cerrarGuia();break;
+    case 'guiaVer':mostrarGuia();break;
+    case 'modoX':S.modoX=!S.modoX;pintar();break;
+    case 'undo':deshacer();break;
+    case 'hint':pista();break;
+    case 'new':pedirNueva(S.lv);break;
+    case 'again':nuevaPartida(S.lv);break;
+    case 'confSi':{const lv=pendiente;cerrarConfirma();if(lv)nuevaPartida(lv);break}
+    case 'confNo':cerrarConfirma();break;
+  }
+});
+
+function start(data){
+  const guardada=cargarPartida();
+  if(data&&data.sol&&data.num){S=data;S.generando=false;toque=null;G=geometria(S.N);construir()}
+  else if(guardada){S=guardada;G=geometria(S.N);construir();if(!$('msg').textContent)decir('Seguimos tu partida guardada.')}
+  else nuevaPartida('facil');
+}
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
